@@ -4,8 +4,8 @@ Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại
 
 ## [v1.1.0] - Build 3 - 2026-12-03
 
-- Commit: pending
-- GitHub Actions Run: pending
+- Commit: `17e153cbf6116d79c2ce09a60a7b13c3705a8010`
+- GitHub Actions Run: `#47089741207` (success)
 - Mục tiêu thay đổi tóm tắt: Khắc phục triệt để lỗi vỡ bố cục thanh điều hướng (bóp chữ dọc và viền kính phình to) và chuyển thanh Menu Bar sang native iOS 26 `TabView` + `NavigationStack` `.toolbar` để hiển thị chuẩn hiệu ứng kính lỏng nổi có thấu kính khúc xạ quang học.
 - Chi tiết kỹ thuật các file đã chỉnh sửa:
   - `Sources/Models/EditParameters.swift`, `Sources/ViewModels/EditorViewModel.swift`: Gọn hóa `EditorTab` thành 5 tab chuẩn (`Mẫu màu`, `Ánh sáng`, `Màu sắc`, `Hiệu ứng`, `Cắt xoay`), hiển thị cả nhóm Hiệu ứng và Chi tiết trong tab `Hiệu ứng` để giữ nguyên 100% công cụ.
@@ -15,7 +15,7 @@ Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại
 - Lệnh hoàn tác mẫu:
 
 ```bash
-git revert <commit_sha> --no-edit
+git revert 17e153cbf6116d79c2ce09a60a7b13c3705a8010 --no-edit
 ```
 
 ## [v1.1.0] - Build 2 - 2026-12-03
