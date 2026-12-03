@@ -4,8 +4,8 @@ Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại
 
 ## [v1.1.0] - Build 2 - 2026-12-03
 
-- Commit: pending
-- GitHub Actions Run: pending
+- Commit: `a4754a572e5f68a1903442a0097b4273498ee761` (feature commit: `3432d16bf76d075c892ec68bdcf63fdf295feff6`)
+- GitHub Actions Run: `#47082926415` (success)
 - Mục tiêu thay đổi tóm tắt: Thiết kế bộ App Icon 3 biến thể Trắng / Đen / Clear-Tinted chuẩn iOS 18+, tái thiết kế giao diện Liquid Glass iOS 26+ kèm Menu Bar nổi, và bổ sung đầy đủ bộ công cụ chỉnh ảnh chuẩn Lightroom (Preset, Điểm trắng/đen, Đường cong sắc độ, Histogram RGB, Trộn màu HSL 6 dải, Phân màu Shadows/Highlights, Hiệu ứng Clarity/Dehaze/Fade/Grain, Chi tiết Giảm nhiễu, Cắt/Xoay/Cân bằng góc nghiêng).
 - Chi tiết kỹ thuật các file đã chỉnh sửa:
   - `Resources/Assets.xcassets/AppIcon.appiconset/*`: Tạo 3 icon 1024x1024 `AppIcon-Light.png` (RGB), `AppIcon-Dark.png` (RGBA trong suốt) và `AppIcon-Tinted.png` (RGBA luminosity mask) kèm `Contents.json` chuẩn iOS 18+.
@@ -19,7 +19,7 @@ Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại
 - Lệnh hoàn tác mẫu:
 
 ```bash
-git revert <commit_sha> --no-edit
+git revert a4754a572e5f68a1903442a0097b4273498ee761 3432d16bf76d075c892ec68bdcf63fdf295feff6 --no-edit
 ```
 
 ## [v1.0.0] - Build 1 - 2026-12-03
