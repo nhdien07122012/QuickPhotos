@@ -15,14 +15,19 @@ concurrency:
 jobs:
   build-ipa:
     name: Test and Package Unsigned IPA
-    runs-on: macos-26
+    runs-on: macos-15
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Show Xcode and SDK version
+      - name: Select Xcode 26 and show SDK version
         run: |
+          XCODE_APP=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1)
+          if [ -n "$XCODE_APP" ]; then
+            echo "Selecting $XCODE_APP"
+            sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          fi
           xcodebuild -version
           xcrun --show-sdk-version --sdk iphoneos
 

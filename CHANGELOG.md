@@ -13,7 +13,7 @@ Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại
   - `Sources/Models/EditParameters.swift`, `Sources/Models/PhotoPreset.swift`, `Sources/Services/PresetStore.swift`: Mở rộng toàn bộ tham số Lightroom (tương thích ngược JSON Build 1), 6 preset tích hợp và lưu/xóa preset cá nhân.
   - `Sources/Engine/ColorCubeBuilder.swift`, `Sources/Engine/PhotoEditorEngine.swift`: Bổ sung 3D LUT `CIColorCubeWithColorSpace` cho HSL 6 kênh + Phân màu, Đường cong sắc độ hợp nhất, Khử sương mù, Độ rõ nét, Hạt phim, Giảm nhiễu, Cắt/Xoay/Cân bằng góc nghiêng và tính toán Histogram RGB.
   - `Sources/ViewModels/EditorViewModel.swift`, `Sources/Views/EditorView.swift`, `Sources/Views/Components/*`: Tái thiết kế UI với `FloatingGlassMenuBar`, `HistogramOverlayView`, `ToneCurvePreviewView`, `PresetStripView`, `ColorMixerPanelView`, `CropControlsView` và nút nổi Liquid Glass.
-  - `.github/workflows/build-ipa.yml`: Chuyển runner CI sang `macos-26` (Xcode 26 / iOS 26 SDK).
+  - `.github/workflows/build-ipa.yml`: Cấu hình runner `macos-15` tự động chọn `Xcode 26` (`iOS 26 SDK`) mới nhất để biên dịch Liquid Glass.
   - `Tests/PhotoEditorEngineTests.swift`: Bổ sung 5 Unit Test kiểm tra tương thích JSON, Cắt/Xoay, HSL/Color Grading, Phai màu phim và Histogram RGB.
   - `AGENTS.md`, `GEMINI.md`, `Sources/App/AppVersion.swift`, `project.yml`: Cập nhật chuẩn Liquid Glass và nâng phiên bản lên `v1.1.0` (`v1.1` - Build 2).
 - Lệnh hoàn tác mẫu:
