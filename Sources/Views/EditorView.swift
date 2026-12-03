@@ -10,31 +10,41 @@ struct EditorView: View {
     @State private var newPresetName = ""
 
     var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: [Color(white: 0.04), Color(red: 0.05, green: 0.07, blue: 0.11)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea()
-
-            VStack(spacing: 0) {
-                topGlassToolbar
-                    .padding(.horizontal, 12)
-                    .padding(.top, 6)
-                    .padding(.bottom, 8)
-
-                if viewModel.hasImage {
-                    editorBody
-                } else {
-                    emptyStateView
+        TabView(selection: Binding(
+            get: { viewModel.selectedTab },
+            set: { viewModel.selectTab($0) }
+        )) {
+            ForEach(EditorTab.allCases) { tab in
+                Tab(tab.title, systemImage: tab.symbolName, value: tab) {
+                    NavigationStack {
+                        Group {
+                            if viewModel.hasImage {
+                                editorContent(for: tab)
+                            } else {
+                                emptyStateView
+                            }
+                        }
+                        .background(
+                            LinearGradient(
+                                colors: [Color(white: 0.04), Color(red: 0.05, green: 0.07, blue: 0.11)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            .ignoresSafeArea()
+                        )
+                        .navigationTitle(viewModel.hasImage ? "" : "QuickPhotos")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            editorToolbarContent
+                        }
+                    }
                 }
             }
         }
         .overlay(alignment: .top) {
             if let banner = viewModel.statusBanner {
                 bannerView(banner)
-                    .padding(.top, 64)
+                    .padding(.top, 58)
                     .padding(.horizontal, 16)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
@@ -65,116 +75,91 @@ struct EditorView: View {
         }
     }
 
-    private var topGlassToolbar: some View {
-        LiquidGlassGroup(spacing: 8) {
-            HStack(spacing: 8) {
-                HStack(spacing: 6) {
-                    Text("QuickPhotos")
-                        .font(.headline.weight(.semibold))
-                        .foregroundStyle(.primary)
-
-                    Button {
-                        showVersionSheet = true
-                    } label: {
-                        Text(AppVersion.uiVersion)
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                    }
-                    .liquidGlassCapsule(interactive: true)
+    @ToolbarContentBuilder
+    private var editorToolbarContent: some ToolbarContent {
+        if viewModel.hasImage {
+            ToolbarItemGroup(placement: .topBarLeading) {
+                PhotosPicker(selection: $selectedItem, matching: .images) {
+                    Image(systemName: "photo.on.rectangle")
                 }
+                .accessibilityLabel("Chọn ảnh")
 
-                Spacer(minLength: 4)
+                Button {
+                    viewModel.undo()
+                } label: {
+                    Image(systemName: "arrow.uturn.backward")
+                }
+                .disabled(!viewModel.canUndo)
+                .accessibilityLabel("Hoàn tác")
 
-                if viewModel.hasImage {
-                    Button {
-                        viewModel.undo()
-                    } label: {
-                        Image(systemName: "arrow.uturn.backward")
-                            .font(.system(size: 14, weight: .semibold))
-                            .frame(width: 30, height: 30)
-                    }
-                    .liquidGlassCircle(interactive: true)
-                    .disabled(!viewModel.canUndo)
-                    .accessibilityLabel("Hoàn tác")
+                Button {
+                    viewModel.redo()
+                } label: {
+                    Image(systemName: "arrow.uturn.forward")
+                }
+                .disabled(!viewModel.canRedo)
+                .accessibilityLabel("Làm lại")
+            }
 
-                    Button {
-                        viewModel.redo()
-                    } label: {
-                        Image(systemName: "arrow.uturn.forward")
-                            .font(.system(size: 14, weight: .semibold))
-                            .frame(width: 30, height: 30)
-                    }
-                    .liquidGlassCircle(interactive: true)
-                    .disabled(!viewModel.canRedo)
-                    .accessibilityLabel("Làm lại")
-
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
                     Button {
                         viewModel.toggleHistogram()
                     } label: {
-                        Image(systemName: "chart.bar.xaxis")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(viewModel.showHistogram ? Color.accentColor : Color.primary)
-                            .frame(width: 30, height: 30)
+                        Label(
+                            viewModel.showHistogram ? "Ẩn biểu đồ RGB" : "Hiện biểu đồ RGB",
+                            systemImage: "chart.bar.xaxis"
+                        )
                     }
-                    .liquidGlassCircle(tint: viewModel.showHistogram ? Color.accentColor : nil, interactive: true)
-                    .accessibilityLabel("Biểu đồ RGB")
 
                     Button {
                         viewModel.applyAutoEnhance()
                     } label: {
-                        Image(systemName: "wand.and.stars")
-                            .font(.system(size: 14, weight: .semibold))
-                            .frame(width: 30, height: 30)
+                        Label("Tự động cân bằng", systemImage: "wand.and.stars")
                     }
-                    .liquidGlassCircle(interactive: true)
-                    .accessibilityLabel("Tự động cân bằng")
 
-                    Button {
+                    Button(role: .destructive) {
                         viewModel.resetAll()
                     } label: {
-                        Image(systemName: "arrow.counterclockwise")
-                            .font(.system(size: 14, weight: .semibold))
-                            .frame(width: 30, height: 30)
+                        Label("Đặt lại tất cả", systemImage: "arrow.counterclockwise")
                     }
-                    .liquidGlassCircle(interactive: true)
                     .disabled(viewModel.parameters.isIdentity)
-                    .accessibilityLabel("Đặt lại tất cả")
-                }
 
-                PhotosPicker(selection: $selectedItem, matching: .images) {
-                    Image(systemName: "photo.on.rectangle")
-                        .font(.system(size: 14, weight: .semibold))
-                        .frame(width: 32, height: 32)
-                }
-                .liquidGlassCircle(interactive: true)
-                .accessibilityLabel("Chọn ảnh")
+                    Divider()
 
-                if viewModel.hasImage {
                     Button {
-                        showExportOptions = true
+                        showVersionSheet = true
                     } label: {
-                        if viewModel.isExporting {
-                            ProgressView()
-                                .controlSize(.small)
-                        } else {
-                            Label("Lưu", systemImage: "square.and.arrow.down")
-                                .font(.caption.weight(.semibold))
-                        }
+                        Label("Phiên bản \(AppVersion.uiVersion)", systemImage: "info.circle")
                     }
-                    .liquidGlassButton(prominent: true, tint: Color.accentColor)
-                    .controlSize(.small)
-                    .disabled(viewModel.isExporting)
+                } label: {
+                    Image(systemName: "ellipsis")
+                }
+                .accessibilityLabel("Tùy chọn khác")
+            }
+
+            ToolbarItem(placement: .confirmationAction) {
+                Button {
+                    showExportOptions = true
+                } label: {
+                    if viewModel.isExporting {
+                        ProgressView()
+                    } else {
+                        Text("Lưu")
+                    }
+                }
+                .disabled(viewModel.isExporting)
+            }
+        } else {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(AppVersion.uiVersion) {
+                    showVersionSheet = true
                 }
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .liquidGlassCapsule()
         }
     }
 
-    private var editorBody: some View {
+    private func editorContent(for tab: EditorTab) -> some View {
         GeometryReader { geometry in
             VStack(spacing: 8) {
                 ZStack(alignment: .topTrailing) {
@@ -183,49 +168,45 @@ struct EditorView: View {
                         isLoading: viewModel.isLoadingPhoto,
                         isComparingOriginal: $viewModel.isComparingOriginal
                     )
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .overlay {
-                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
                             .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.8)
                     }
 
                     if viewModel.showHistogram, let histogram = viewModel.histogramData {
                         HistogramOverlayView(data: histogram)
-                            .padding(12)
+                            .padding(10)
                     }
                 }
-                .padding(.horizontal, 10)
-                .frame(height: geometry.size.height * 0.47)
+                .padding(.horizontal, 12)
+                .frame(height: max(220, geometry.size.height * 0.50))
 
                 HStack(spacing: 6) {
                     Image(systemName: "hand.tap")
                         .font(.caption2)
-                    Text("Nhấn giữ ảnh để so sánh gốc, chạm đúp thanh trượt để đặt lại")
+                    Text("Giữ ảnh xem gốc · Chạm đúp thanh trượt để đặt lại")
                         .font(.caption2)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                 }
                 .foregroundStyle(.secondary)
+                .padding(.horizontal, 12)
 
                 ScrollView {
-                    tabContentView
+                    tabContentView(for: tab)
                         .padding(.horizontal, 12)
-                        .padding(.vertical, 10)
+                        .padding(.top, 4)
+                        .padding(.bottom, 24)
                 }
-                .liquidGlassSurface(cornerRadius: 24)
-                .padding(.horizontal, 10)
-
-                FloatingGlassMenuBar(selectedTab: $viewModel.selectedTab) { tab in
-                    withAnimation(.easeOut(duration: 0.18)) {
-                        viewModel.selectTab(tab)
-                    }
-                }
-                .padding(.bottom, 6)
             }
+            .padding(.top, 4)
         }
     }
 
     @ViewBuilder
-    private var tabContentView: some View {
-        switch viewModel.selectedTab {
+    private func tabContentView(for tab: EditorTab) -> some View {
+        switch tab {
         case .presets:
             PresetStripView(
                 presets: viewModel.presets,
@@ -283,10 +264,18 @@ struct EditorView: View {
             }
 
         case .effects:
-            sliderList(for: .effects)
+            VStack(alignment: .leading, spacing: 14) {
+                Label("Hiệu ứng", systemImage: "camera.filters")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                sliderList(for: .effects)
 
-        case .detail:
-            sliderList(for: .detail)
+                Label("Chi tiết", systemImage: "camera.aperture")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .padding(.top, 4)
+                sliderList(for: .detail)
+            }
 
         case .crop:
             CropControlsView(
@@ -353,7 +342,7 @@ struct EditorView: View {
 
             VStack(spacing: 16) {
                 Image(systemName: "camera.aperture")
-                    .font(.system(size: 50, weight: .light))
+                    .font(.system(size: 46, weight: .light))
                     .foregroundStyle(Color.accentColor)
                     .padding(20)
                     .liquidGlassCircle(tint: Color.accentColor)
@@ -378,7 +367,14 @@ struct EditorView: View {
                 .liquidGlassButton(prominent: true, tint: Color.accentColor)
             }
             .padding(24)
-            .liquidGlassSurface(cornerRadius: 26)
+            .background(
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .fill(Color(white: 0.11).opacity(0.92))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 24, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.8)
+                    }
+            )
             .padding(.horizontal, 20)
 
             Spacer()
@@ -386,10 +382,7 @@ struct EditorView: View {
             Text(AppVersion.fullVersion)
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .liquidGlassCapsule()
-                .padding(.bottom, 16)
+                .padding(.bottom, 12)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

@@ -63,7 +63,14 @@ struct ToneCurvePreviewView: View {
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .padding(12)
-        .liquidGlassSurface(cornerRadius: 16)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color(white: 0.12).opacity(0.92))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.8)
+                }
+        )
     }
 
     private func curvePoints(in size: CGSize) -> [CGPoint] {

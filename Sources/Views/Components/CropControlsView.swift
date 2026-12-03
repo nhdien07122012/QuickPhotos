@@ -71,7 +71,14 @@ struct CropControlsView: View {
                 }
             }
             .padding(12)
-            .liquidGlassSurface(cornerRadius: 14)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Color(white: 0.12).opacity(0.92))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.8)
+                    }
+            )
 
             LiquidGlassGroup(spacing: 10) {
                 HStack(spacing: 10) {

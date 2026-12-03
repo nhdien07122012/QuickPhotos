@@ -4,7 +4,7 @@ import Foundation
 enum AppVersion {
     static let appVersion: String = "1.1.0"
     static let uiVersion: String = "v1.1"
-    static let buildNumber: Int = 2
+    static let buildNumber: Int = 3
     static let fullVersion: String = "v\(appVersion) (Build \(buildNumber))"
-    static let buildDate: String = "2026-12-03T10:01:59.419Z"
+    static let buildDate: String = "2026-12-03T10:47:47.063Z"
 }

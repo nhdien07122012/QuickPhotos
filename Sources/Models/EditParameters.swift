@@ -6,7 +6,6 @@ enum EditorTab: String, CaseIterable, Identifiable, Sendable {
     case light
     case color
     case effects
-    case detail
     case crop
 
     var id: String { rawValue }
@@ -14,15 +13,13 @@ enum EditorTab: String, CaseIterable, Identifiable, Sendable {
     var title: String {
         switch self {
         case .presets:
-            return "Cài đặt sẵn"
+            return "Mẫu màu"
         case .light:
             return "Ánh sáng"
         case .color:
             return "Màu sắc"
         case .effects:
             return "Hiệu ứng"
-        case .detail:
-            return "Chi tiết"
         case .crop:
             return "Cắt xoay"
         }
@@ -38,8 +35,6 @@ enum EditorTab: String, CaseIterable, Identifiable, Sendable {
             return "paintpalette"
         case .effects:
             return "camera.filters"
-        case .detail:
-            return "camera.aperture"
         case .crop:
             return "crop.rotate"
         }

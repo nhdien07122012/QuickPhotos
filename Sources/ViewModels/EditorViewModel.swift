@@ -101,8 +101,6 @@ final class EditorViewModel {
             selectedCategory = .color
         case .effects:
             selectedCategory = .effects
-        case .detail:
-            selectedCategory = .detail
         case .presets, .crop:
             break
         }
