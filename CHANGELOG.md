@@ -4,8 +4,8 @@ Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại
 
 ## [v1.0.0] - Build 1 - 2026-12-03
 
-- Commit: pending
-- GitHub Actions Run: pending
+- Commit: `4b10b87d65281f81b34921193eeddd02d41c0a7a`
+- GitHub Actions Run: `#47078245995` (success)
 - Mục tiêu thay đổi tóm tắt: Khởi tạo trọn gói Phase 0 + Phase 1 cho ứng dụng Native iOS QuickPhotos (iOS 18.0+, giao diện Tiếng Việt, Flat UI + SF Symbols), kèm bộ quy tắc chuẩn và workflow CI đóng gói unsigned IPA.
 - Chi tiết kỹ thuật các file đã chỉnh sửa:
   - `AGENTS.md`, `GEMINI.md`, `CHANGELOG.md`, `.gitignore`: Thiết lập bộ quy chuẩn kỷ luật, nhật ký thay đổi và cấu hình bỏ qua file build tạm.
@@ -22,5 +22,5 @@ Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại
 - Lệnh hoàn tác mẫu:
 
 ```bash
-git revert <commit_sha> --no-edit
+git revert 4b10b87d65281f81b34921193eeddd02d41c0a7a --no-edit
 ```
