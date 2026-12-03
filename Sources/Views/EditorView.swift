@@ -6,25 +6,35 @@ struct EditorView: View {
     @State private var selectedItem: PhotosPickerItem?
     @State private var showVersionSheet = false
     @State private var showExportOptions = false
+    @State private var showSavePresetSheet = false
+    @State private var newPresetName = ""
 
     var body: some View {
-        VStack(spacing: 0) {
-            topToolbar
+        ZStack {
+            LinearGradient(
+                colors: [Color(white: 0.04), Color(red: 0.05, green: 0.07, blue: 0.11)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea()
 
-            Divider()
-                .overlay(Color(white: 0.16))
+            VStack(spacing: 0) {
+                topGlassToolbar
+                    .padding(.horizontal, 12)
+                    .padding(.top, 6)
+                    .padding(.bottom, 8)
 
-            if viewModel.hasImage {
-                editorBody
-            } else {
-                emptyStateView
+                if viewModel.hasImage {
+                    editorBody
+                } else {
+                    emptyStateView
+                }
             }
         }
-        .background(Color(white: 0.05).ignoresSafeArea())
         .overlay(alignment: .top) {
             if let banner = viewModel.statusBanner {
                 bannerView(banner)
-                    .padding(.top, 56)
+                    .padding(.top, 64)
                     .padding(.horizontal, 16)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
@@ -41,6 +51,9 @@ struct EditorView: View {
         .sheet(isPresented: $showVersionSheet) {
             versionInfoSheet
         }
+        .sheet(isPresented: $showSavePresetSheet) {
+            savePresetSheet
+        }
         .confirmationDialog("Tùy chọn xuất ảnh", isPresented: $showExportOptions, titleVisibility: .visible) {
             ForEach(ExportFormat.allCases) { format in
                 Button(format.title) {
@@ -52,103 +65,137 @@ struct EditorView: View {
         }
     }
 
-    private var topToolbar: some View {
-        HStack(spacing: 12) {
+    private var topGlassToolbar: some View {
+        LiquidGlassGroup(spacing: 8) {
             HStack(spacing: 8) {
-                Text("QuickPhotos")
-                    .font(.headline.weight(.semibold))
-                    .foregroundStyle(.primary)
+                HStack(spacing: 6) {
+                    Text("QuickPhotos")
+                        .font(.headline.weight(.semibold))
+                        .foregroundStyle(.primary)
 
-                Button {
-                    showVersionSheet = true
-                } label: {
-                    Text(AppVersion.uiVersion)
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(Color(white: 0.14))
-                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                }
-                .buttonStyle(.plain)
-            }
-
-            Spacer()
-
-            if viewModel.hasImage {
-                Button {
-                    viewModel.undo()
-                } label: {
-                    Image(systemName: "arrow.uturn.backward")
-                        .font(.system(size: 16, weight: .medium))
-                }
-                .disabled(!viewModel.canUndo)
-                .accessibilityLabel("Hoàn tác")
-
-                Button {
-                    viewModel.redo()
-                } label: {
-                    Image(systemName: "arrow.uturn.forward")
-                        .font(.system(size: 16, weight: .medium))
-                }
-                .disabled(!viewModel.canRedo)
-                .accessibilityLabel("Làm lại")
-
-                Button {
-                    viewModel.applyAutoEnhance()
-                } label: {
-                    Image(systemName: "wand.and.stars")
-                        .font(.system(size: 16, weight: .medium))
-                }
-                .accessibilityLabel("Tự động cân bằng")
-
-                Button {
-                    viewModel.resetAll()
-                } label: {
-                    Image(systemName: "arrow.counterclockwise")
-                        .font(.system(size: 16, weight: .medium))
-                }
-                .disabled(viewModel.parameters.isIdentity)
-                .accessibilityLabel("Đặt lại tất cả")
-            }
-
-            PhotosPicker(selection: $selectedItem, matching: .images) {
-                Image(systemName: "photo.on.rectangle")
-                    .font(.system(size: 16, weight: .medium))
-            }
-            .accessibilityLabel("Chọn ảnh")
-
-            if viewModel.hasImage {
-                Button {
-                    showExportOptions = true
-                } label: {
-                    if viewModel.isExporting {
-                        ProgressView()
-                            .controlSize(.small)
-                    } else {
-                        Label("Lưu", systemImage: "square.and.arrow.down")
-                            .font(.subheadline.weight(.semibold))
+                    Button {
+                        showVersionSheet = true
+                    } label: {
+                        Text(AppVersion.uiVersion)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
                     }
+                    .liquidGlassCapsule(interactive: true)
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-                .disabled(viewModel.isExporting)
+
+                Spacer(minLength: 4)
+
+                if viewModel.hasImage {
+                    Button {
+                        viewModel.undo()
+                    } label: {
+                        Image(systemName: "arrow.uturn.backward")
+                            .font(.system(size: 14, weight: .semibold))
+                            .frame(width: 30, height: 30)
+                    }
+                    .liquidGlassCircle(interactive: true)
+                    .disabled(!viewModel.canUndo)
+                    .accessibilityLabel("Hoàn tác")
+
+                    Button {
+                        viewModel.redo()
+                    } label: {
+                        Image(systemName: "arrow.uturn.forward")
+                            .font(.system(size: 14, weight: .semibold))
+                            .frame(width: 30, height: 30)
+                    }
+                    .liquidGlassCircle(interactive: true)
+                    .disabled(!viewModel.canRedo)
+                    .accessibilityLabel("Làm lại")
+
+                    Button {
+                        viewModel.toggleHistogram()
+                    } label: {
+                        Image(systemName: "chart.bar.xaxis")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(viewModel.showHistogram ? Color.accentColor : Color.primary)
+                            .frame(width: 30, height: 30)
+                    }
+                    .liquidGlassCircle(tint: viewModel.showHistogram ? Color.accentColor : nil, interactive: true)
+                    .accessibilityLabel("Biểu đồ RGB")
+
+                    Button {
+                        viewModel.applyAutoEnhance()
+                    } label: {
+                        Image(systemName: "wand.and.stars")
+                            .font(.system(size: 14, weight: .semibold))
+                            .frame(width: 30, height: 30)
+                    }
+                    .liquidGlassCircle(interactive: true)
+                    .accessibilityLabel("Tự động cân bằng")
+
+                    Button {
+                        viewModel.resetAll()
+                    } label: {
+                        Image(systemName: "arrow.counterclockwise")
+                            .font(.system(size: 14, weight: .semibold))
+                            .frame(width: 30, height: 30)
+                    }
+                    .liquidGlassCircle(interactive: true)
+                    .disabled(viewModel.parameters.isIdentity)
+                    .accessibilityLabel("Đặt lại tất cả")
+                }
+
+                PhotosPicker(selection: $selectedItem, matching: .images) {
+                    Image(systemName: "photo.on.rectangle")
+                        .font(.system(size: 14, weight: .semibold))
+                        .frame(width: 32, height: 32)
+                }
+                .liquidGlassCircle(interactive: true)
+                .accessibilityLabel("Chọn ảnh")
+
+                if viewModel.hasImage {
+                    Button {
+                        showExportOptions = true
+                    } label: {
+                        if viewModel.isExporting {
+                            ProgressView()
+                                .controlSize(.small)
+                        } else {
+                            Label("Lưu", systemImage: "square.and.arrow.down")
+                                .font(.caption.weight(.semibold))
+                        }
+                    }
+                    .liquidGlassButton(prominent: true, tint: Color.accentColor)
+                    .controlSize(.small)
+                    .disabled(viewModel.isExporting)
+                }
             }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .liquidGlassCapsule()
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(Color(white: 0.08))
     }
 
     private var editorBody: some View {
         GeometryReader { geometry in
-            VStack(spacing: 0) {
-                ZoomableImageCanvas(
-                    image: viewModel.displayedUIImage,
-                    isLoading: viewModel.isLoadingPhoto,
-                    isComparingOriginal: $viewModel.isComparingOriginal
-                )
-                .frame(height: geometry.size.height * 0.6)
+            VStack(spacing: 8) {
+                ZStack(alignment: .topTrailing) {
+                    ZoomableImageCanvas(
+                        image: viewModel.displayedUIImage,
+                        isLoading: viewModel.isLoadingPhoto,
+                        isComparingOriginal: $viewModel.isComparingOriginal
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.8)
+                    }
+
+                    if viewModel.showHistogram, let histogram = viewModel.histogramData {
+                        HistogramOverlayView(data: histogram)
+                            .padding(12)
+                    }
+                }
+                .padding(.horizontal, 10)
+                .frame(height: geometry.size.height * 0.47)
 
                 HStack(spacing: 6) {
                     Image(systemName: "hand.tap")
@@ -157,108 +204,191 @@ struct EditorView: View {
                         .font(.caption2)
                 }
                 .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 6)
-                .background(Color(white: 0.07))
-
-                Divider()
-                    .overlay(Color(white: 0.16))
-
-                categoryBar
-
-                Divider()
-                    .overlay(Color(white: 0.14))
 
                 ScrollView {
-                    LazyVStack(spacing: 10) {
-                        ForEach(AdjustmentControl.controls(in: viewModel.selectedCategory)) { control in
-                            AdjustmentSliderRow(
-                                control: control,
-                                value: viewModel.parameters.value(for: control),
-                                onEditingChanged: { editing in
-                                    if editing {
-                                        viewModel.beginSliderEditing()
-                                    } else {
-                                        viewModel.endSliderEditing()
-                                    }
-                                },
-                                onValueChanged: { newValue in
-                                    viewModel.updateParameter(newValue, for: control)
-                                },
-                                onReset: {
-                                    viewModel.resetSingle(control)
-                                }
-                            )
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
+                    tabContentView
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
                 }
-                .background(Color(white: 0.07))
+                .liquidGlassSurface(cornerRadius: 24)
+                .padding(.horizontal, 10)
+
+                FloatingGlassMenuBar(selectedTab: $viewModel.selectedTab) { tab in
+                    withAnimation(.easeOut(duration: 0.18)) {
+                        viewModel.selectTab(tab)
+                    }
+                }
+                .padding(.bottom, 6)
             }
         }
     }
 
-    private var categoryBar: some View {
-        HStack(spacing: 8) {
-            ForEach(AdjustmentCategory.allCases) { category in
-                let isSelected = viewModel.selectedCategory == category
-                Button {
-                    viewModel.selectedCategory = category
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: category.symbolName)
-                            .font(.system(size: 13, weight: .semibold))
-                        Text(category.title)
-                            .font(.subheadline.weight(.semibold))
-                    }
-                    .foregroundStyle(isSelected ? Color.white : Color.secondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                    .background(isSelected ? Color(white: 0.18) : Color.clear)
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+    @ViewBuilder
+    private var tabContentView: some View {
+        switch viewModel.selectedTab {
+        case .presets:
+            PresetStripView(
+                presets: viewModel.presets,
+                thumbnails: viewModel.presetThumbnails,
+                activePresetID: viewModel.activePresetID,
+                intensity: $viewModel.presetIntensity,
+                onSelectPreset: { preset in
+                    viewModel.applyPreset(preset)
+                },
+                onIntensityChanged: { intensity in
+                    viewModel.updatePresetIntensity(intensity)
+                },
+                onRequestSavePreset: {
+                    newPresetName = ""
+                    showSavePresetSheet = true
+                },
+                onDeletePreset: { preset in
+                    viewModel.deletePreset(preset)
                 }
-                .buttonStyle(.plain)
+            )
+
+        case .light:
+            VStack(spacing: 10) {
+                ToneCurvePreviewView(parameters: viewModel.parameters)
+                sliderList(for: .light)
+            }
+
+        case .color:
+            VStack(spacing: 12) {
+                sliderList(for: .color)
+                ColorMixerPanelView(
+                    selectedChannel: $viewModel.selectedHSLChannel,
+                    hslMix: viewModel.parameters.hslMix,
+                    colorGrading: viewModel.parameters.colorGrading,
+                    onEditingChanged: { editing in
+                        if editing {
+                            viewModel.beginSliderEditing()
+                        } else {
+                            viewModel.endSliderEditing()
+                        }
+                    },
+                    onUpdateHSL: { channel, h, s, l in
+                        viewModel.updateHSL(channel: channel, hue: h, saturation: s, luminance: l)
+                    },
+                    onResetHSLChannel: { channel in
+                        viewModel.resetHSLChannel(channel)
+                    },
+                    onUpdateColorGrading: { updater in
+                        viewModel.updateColorGrading(updater)
+                    },
+                    onResetColorGrading: {
+                        viewModel.resetColorGrading()
+                    }
+                )
+            }
+
+        case .effects:
+            sliderList(for: .effects)
+
+        case .detail:
+            sliderList(for: .detail)
+
+        case .crop:
+            CropControlsView(
+                crop: viewModel.parameters.crop,
+                onEditingChanged: { editing in
+                    if editing {
+                        viewModel.beginSliderEditing()
+                    } else {
+                        viewModel.endSliderEditing()
+                    }
+                },
+                onSelectRatio: { ratio in
+                    viewModel.setAspectRatio(ratio)
+                },
+                onStraighten: { degrees in
+                    viewModel.updateStraighten(degrees)
+                },
+                onRotateLeft: {
+                    viewModel.rotateLeft()
+                },
+                onRotateRight: {
+                    viewModel.rotateRight()
+                },
+                onFlipHorizontal: {
+                    viewModel.toggleFlipHorizontal()
+                },
+                onFlipVertical: {
+                    viewModel.toggleFlipVertical()
+                },
+                onResetCrop: {
+                    viewModel.resetCrop()
+                }
+            )
+        }
+    }
+
+    private func sliderList(for category: AdjustmentCategory) -> some View {
+        LazyVStack(spacing: 8) {
+            ForEach(AdjustmentControl.controls(in: category)) { control in
+                AdjustmentSliderRow(
+                    control: control,
+                    value: viewModel.parameters.value(for: control),
+                    onEditingChanged: { editing in
+                        if editing {
+                            viewModel.beginSliderEditing()
+                        } else {
+                            viewModel.endSliderEditing()
+                        }
+                    },
+                    onValueChanged: { newValue in
+                        viewModel.updateParameter(newValue, for: control)
+                    },
+                    onReset: {
+                        viewModel.resetSingle(control)
+                    }
+                )
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(Color(white: 0.08))
     }
 
     private var emptyStateView: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: 20) {
             Spacer()
 
-            Image(systemName: "photo.stack")
-                .font(.system(size: 48, weight: .light))
-                .foregroundStyle(Color.accentColor)
+            VStack(spacing: 16) {
+                Image(systemName: "camera.aperture")
+                    .font(.system(size: 50, weight: .light))
+                    .foregroundStyle(Color.accentColor)
+                    .padding(20)
+                    .liquidGlassCircle(tint: Color.accentColor)
 
-            VStack(spacing: 6) {
-                Text("Chỉnh ảnh nhanh trên iPhone")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(.primary)
+                VStack(spacing: 6) {
+                    Text("Chỉnh ảnh chuyên sâu trên iPhone")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(.primary)
 
-                Text("Chọn một bức ảnh từ Thư viện để điều chỉnh ánh sáng, màu sắc và chi tiết với độ mượt cao.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 32)
+                    Text("Ánh sáng, đường cong sắc độ, trộn màu HSL, phân màu, hiệu ứng phim, cắt xoay và bộ cài đặt sẵn phong cách Liquid Glass.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+
+                PhotosPicker(selection: $selectedItem, matching: .images) {
+                    Label("Chọn ảnh từ Thư viện", systemImage: "photo.on.rectangle.angled")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                }
+                .liquidGlassButton(prominent: true, tint: Color.accentColor)
             }
-
-            PhotosPicker(selection: $selectedItem, matching: .images) {
-                Label("Chọn ảnh từ Thư viện", systemImage: "photo.on.rectangle.angled")
-                    .font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 10)
-            }
-            .buttonStyle(.borderedProminent)
+            .padding(24)
+            .liquidGlassSurface(cornerRadius: 26)
+            .padding(.horizontal, 20)
 
             Spacer()
 
             Text(AppVersion.fullVersion)
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .liquidGlassCapsule()
                 .padding(.bottom, 16)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -275,14 +405,9 @@ struct EditorView: View {
                 .foregroundStyle(.primary)
                 .lineLimit(2)
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(Color(white: 0.14))
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .stroke(Color(white: 0.24), lineWidth: 1)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .liquidGlassCapsule()
     }
 
     private func bannerColor(for style: StatusBanner.Style) -> Color {
@@ -296,6 +421,38 @@ struct EditorView: View {
         }
     }
 
+    private var savePresetSheet: some View {
+        NavigationStack {
+            Form {
+                Section("Tên cài đặt sẵn") {
+                    TextField("Ví dụ: Phim chiều ấm", text: $newPresetName)
+                }
+                Section {
+                    Text("Toàn bộ thông số ánh sáng, màu sắc, HSL, phân màu và hiệu ứng hiện tại sẽ được lưu lại để tái sử dụng nhanh.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Lưu cài đặt sẵn")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Hủy") {
+                        showSavePresetSheet = false
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Lưu") {
+                        viewModel.saveCurrentAsPreset(name: newPresetName)
+                        showSavePresetSheet = false
+                    }
+                    .disabled(newPresetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+        .presentationDetents([.height(260)])
+    }
+
     private var versionInfoSheet: some View {
         NavigationStack {
             List {
@@ -305,8 +462,10 @@ struct EditorView: View {
                     LabeledContent("Mã bản dựng", value: "\(AppVersion.buildNumber)")
                     LabeledContent("Thời điểm đóng gói", value: AppVersion.buildDate)
                 }
-                Section("Nền tảng xử lý") {
-                    LabeledContent("Bộ máy ảnh", value: "Core Image + Metal")
+                Section("Giao diện & Bộ máy xử lý") {
+                    LabeledContent("Thiết kế giao diện", value: "Liquid Glass (iOS 26+)")
+                    LabeledContent("Bộ biểu tượng", value: "Sáng / Tối / Clear-Tinted")
+                    LabeledContent("Bộ máy ảnh", value: "Core Image + Metal + 3D LUT")
                     LabeledContent("Hỗ trợ định dạng", value: "HEIC, JPEG")
                 }
             }

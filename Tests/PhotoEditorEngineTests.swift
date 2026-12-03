@@ -129,6 +129,75 @@ final class PhotoEditorEngineTests: XCTestCase {
         XCTAssertEqual(Int(uiImage.size.height), 64)
     }
 
+    func testBackwardsCompatibleCodableDefaults() throws {
+        let legacyJSON = """
+        {"exposure":0.5,"contrast":0.2,"highlights":0,"shadows":0,"warmth":0.3,"tint":0,"vibrance":0,"saturation":0,"sharpness":0,"vignette":0.1}
+        """.data(using: .utf8)!
+        let decoded = try JSONDecoder().decode(EditParameters.self, from: legacyJSON)
+        XCTAssertEqual(decoded.exposure, 0.5, accuracy: 0.0001)
+        XCTAssertEqual(decoded.warmth, 0.3, accuracy: 0.0001)
+        XCTAssertEqual(decoded.vignette, 0.1, accuracy: 0.0001)
+        XCTAssertTrue(decoded.hslMix.isIdentity)
+        XCTAssertTrue(decoded.colorGrading.isIdentity)
+        XCTAssertTrue(decoded.crop.isIdentity)
+    }
+
+    func testCropAspectRatioAndRotation() throws {
+        let rectImage = makeSolidCIImage(red: 0.4, green: 0.6, blue: 0.8, width: 200, height: 100)
+        var params = EditParameters()
+        params.crop.aspectRatio = .square
+        params.crop.quarterTurns = 1
+
+        let rendered = try XCTUnwrap(engine.renderCGImage(from: rectImage, parameters: params))
+        XCTAssertEqual(rendered.width, rendered.height)
+    }
+
+    func testHSLColorMixerAndColorGrading() throws {
+        let redImage = makeSolidCIImage(red: 0.9, green: 0.15, blue: 0.15, width: 64, height: 64)
+        let baseCG = try XCTUnwrap(engine.renderCGImage(from: redImage, parameters: .identity))
+        let basePixel = sampleRGBA(in: baseCG, x: 32, y: 32)
+
+        var params = EditParameters()
+        params.hslMix.red = HSLAdjustment(hue: 0.0, saturation: -0.9, luminance: 0.0)
+        let desaturatedCG = try XCTUnwrap(engine.renderCGImage(from: redImage, parameters: params))
+        let desatPixel = sampleRGBA(in: desaturatedCG, x: 32, y: 32)
+
+        let baseSpread = Int(basePixel.r) - Int(basePixel.b)
+        let desatSpread = Int(desatPixel.r) - Int(desatPixel.b)
+        XCTAssertLessThan(desatSpread, baseSpread)
+
+        var gradingParams = EditParameters()
+        gradingParams.colorGrading = ColorGradingParameters(
+            shadowHue: 220,
+            shadowSaturation: 0.9,
+            highlightHue: 40,
+            highlightSaturation: 0.0,
+            balance: 0.0
+        )
+        let darkImage = makeSolidCIImage(red: 0.12, green: 0.12, blue: 0.12, width: 64, height: 64)
+        let gradedCG = try XCTUnwrap(engine.renderCGImage(from: darkImage, parameters: gradingParams))
+        let gradedPixel = sampleRGBA(in: gradedCG, x: 32, y: 32)
+        XCTAssertGreaterThan(gradedPixel.b, gradedPixel.r)
+    }
+
+    func testFadeRaisesPureBlack() throws {
+        let black = makeSolidCIImage(red: 0.0, green: 0.0, blue: 0.0, width: 64, height: 64)
+        var params = EditParameters()
+        params.fade = 0.8
+
+        let fadedCG = try XCTUnwrap(engine.renderCGImage(from: black, parameters: params))
+        let pixel = sampleRGBA(in: fadedCG, x: 32, y: 32)
+        XCTAssertGreaterThan(pixel.r, 10)
+    }
+
+    func testHistogramComputation() {
+        let image = makeSolidCIImage(red: 0.2, green: 0.5, blue: 0.8, width: 64, height: 64)
+        let hist = engine.computeHistogram(from: image, binCount: 64)
+        XCTAssertEqual(hist.red.count, 64)
+        XCTAssertEqual(hist.green.count, 64)
+        XCTAssertEqual(hist.blue.count, 64)
+    }
+
     private func makeSolidCIImage(red: CGFloat, green: CGFloat, blue: CGFloat, width: Int, height: Int) -> CIImage {
         CIImage(color: CIColor(red: red, green: green, blue: blue, alpha: 1.0))
             .cropped(to: CGRect(x: 0, y: 0, width: width, height: height))

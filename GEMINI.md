@@ -23,10 +23,10 @@ Tài liệu này được đồng bộ hoàn toàn với `AGENTS.md` để AI Ag
 - Chạy `node scripts/bump-build.mjs` trước khi commit thay đổi tính năng/sửa lỗi để tăng `BUILD_NUMBER` trong `Sources/App/AppVersion.swift` và đồng bộ `MARKETING_VERSION` + `CURRENT_PROJECT_VERSION` trong `project.yml`.
 - Khi chạy script phức tạp trên PowerShell, tạo file script tạm thời rồi xóa bỏ sau khi chạy.
 
-## 5. QUY TẮC FLAT UI & SF SYMBOLS (BẮT BUỘC - KHÔNG DÙNG EMOJI)
+## 5. QUY TẮC LIQUID GLASS / FLAT UI & SF SYMBOLS (BẮT BUỘC - KHÔNG DÙNG EMOJI)
 
 - Tuyệt đối KHÔNG dùng emoji ở bất kỳ thành phần UI, thông báo, modal hay tiêu đề nào.
-- Sử dụng 100% SF Symbols vector phẳng chuẩn Apple iOS 18, giao diện hoàn toàn Tiếng Việt, nhãn chữ và biểu tượng tách biệt rõ ràng.
+- Sử dụng 100% SF Symbols vector phẳng chuẩn Apple, giao diện Liquid Glass iOS 26+ (fallback tối giản cho iOS 18–25), hoàn toàn Tiếng Việt, nhãn chữ và biểu tượng tách biệt rõ ràng.
 
 ## 6. CHECKLIST TRƯỚC KHI HOÀN THÀNH
 

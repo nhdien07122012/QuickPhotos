@@ -30,11 +30,24 @@ struct StatusBanner: Equatable, Identifiable {
 @Observable
 final class EditorViewModel {
     private let engine: PhotoEditorEngine
+    private let presetStore: PresetStore
 
+    var selectedTab: EditorTab = .light
     var selectedCategory: AdjustmentCategory = .light
+    var selectedHSLChannel: HSLColorChannel = .red
+
     var parameters: EditParameters = .identity
     var originalPreviewUIImage: UIImage?
     var renderedPreviewUIImage: UIImage?
+    var histogramData: HistogramData?
+    var showHistogram = false
+
+    var presets: [PhotoPreset] = []
+    var activePresetID: UUID?
+    var activePresetBaseParameters: EditParameters?
+    var presetIntensity: Double = 1.0
+    var presetThumbnails: [UUID: UIImage] = [:]
+
     var isComparingOriginal = false
     var isLoadingPhoto = false
     var isExporting = false
@@ -51,10 +64,13 @@ final class EditorViewModel {
     private var pendingUndoSnapshot: EditParameters?
 
     private var renderTask: Task<Void, Never>?
+    private var thumbnailTask: Task<Void, Never>?
     private var bannerTask: Task<Void, Never>?
 
-    init(engine: PhotoEditorEngine = .shared) {
+    init(engine: PhotoEditorEngine = .shared, presetStore: PresetStore = .shared) {
         self.engine = engine
+        self.presetStore = presetStore
+        self.presets = presetStore.loadAllPresets()
     }
 
     var hasImage: Bool {
@@ -76,11 +92,36 @@ final class EditorViewModel {
         return renderedPreviewUIImage ?? originalPreviewUIImage
     }
 
+    func selectTab(_ tab: EditorTab) {
+        selectedTab = tab
+        switch tab {
+        case .light:
+            selectedCategory = .light
+        case .color:
+            selectedCategory = .color
+        case .effects:
+            selectedCategory = .effects
+        case .detail:
+            selectedCategory = .detail
+        case .presets, .crop:
+            break
+        }
+    }
+
+    func toggleHistogram() {
+        showHistogram.toggle()
+        if showHistogram {
+            schedulePreviewRender()
+        }
+    }
+
     func loadImage(from data: Data) {
         isLoadingPhoto = true
         renderTask?.cancel()
+        thumbnailTask?.cancel()
 
         let engine = self.engine
+        let shouldComputeHistogram = self.showHistogram
         Task.detached(priority: .userInitiated) {
             guard let sourceCI = engine.makeSourceCIImage(from: data) else {
                 await MainActor.run {
@@ -93,18 +134,25 @@ final class EditorViewModel {
             let proxyCI = engine.makeProxyImage(from: sourceCI, maxDimension: 1400)
             let metadata = MetadataPreserver.extractMetadata(from: data)
             let initialPreview = engine.renderUIImage(from: proxyCI, parameters: .identity)
+            let initialHist = shouldComputeHistogram ? engine.computeHistogram(from: proxyCI) : nil
 
             await MainActor.run {
                 self.originalCIImage = sourceCI
                 self.proxyCIImage = proxyCI
                 self.originalMetadata = metadata
                 self.parameters = .identity
+                self.activePresetID = nil
+                self.activePresetBaseParameters = nil
+                self.presetIntensity = 1.0
+                self.presetThumbnails.removeAll()
                 self.undoStack.removeAll()
                 self.redoStack.removeAll()
                 self.pendingUndoSnapshot = nil
                 self.originalPreviewUIImage = initialPreview
                 self.renderedPreviewUIImage = initialPreview
+                self.histogramData = initialHist
                 self.isLoadingPhoto = false
+                self.generatePresetThumbnails()
             }
         }
     }
@@ -117,6 +165,7 @@ final class EditorViewModel {
 
     func updateParameter(_ value: Double, for control: AdjustmentControl) {
         parameters.setValue(value, for: control)
+        activePresetID = nil
         schedulePreviewRender()
     }
 
@@ -132,6 +181,7 @@ final class EditorViewModel {
         guard abs(current - control.defaultValue) > 0.0001 else { return }
         pushUndoState(parameters)
         parameters.setValue(control.defaultValue, for: control)
+        activePresetID = nil
         schedulePreviewRender()
     }
 
@@ -139,6 +189,9 @@ final class EditorViewModel {
         guard !parameters.isIdentity else { return }
         pushUndoState(parameters)
         parameters = .identity
+        activePresetID = nil
+        activePresetBaseParameters = nil
+        presetIntensity = 1.0
         schedulePreviewRender()
         showBanner("Đã đặt lại toàn bộ thông số.", style: .info)
     }
@@ -146,8 +199,10 @@ final class EditorViewModel {
     func applyAutoEnhance() {
         guard let proxyCIImage else { return }
         pushUndoState(parameters)
-        let suggested = engine.autoEnhanceParameters(for: proxyCIImage)
+        var suggested = engine.autoEnhanceParameters(for: proxyCIImage)
+        suggested.crop = parameters.crop
         parameters = suggested
+        activePresetID = nil
         schedulePreviewRender()
         showBanner("Đã cân bằng tự động ánh sáng và màu sắc.", style: .info)
     }
@@ -156,6 +211,7 @@ final class EditorViewModel {
         guard let previous = undoStack.popLast() else { return }
         redoStack.append(parameters)
         parameters = previous
+        activePresetID = nil
         schedulePreviewRender()
     }
 
@@ -163,8 +219,137 @@ final class EditorViewModel {
         guard let next = redoStack.popLast() else { return }
         undoStack.append(parameters)
         parameters = next
+        activePresetID = nil
         schedulePreviewRender()
     }
+
+    // MARK: - Preset
+
+    func applyPreset(_ preset: PhotoPreset) {
+        pushUndoState(parameters)
+        activePresetID = preset.id
+        activePresetBaseParameters = preset.parameters
+        presetIntensity = 1.0
+
+        var next = preset.parameters
+        next.crop = parameters.crop
+        parameters = next
+        schedulePreviewRender()
+    }
+
+    func updatePresetIntensity(_ intensity: Double) {
+        presetIntensity = min(max(intensity, 0.0), 1.0)
+        guard let base = activePresetBaseParameters else { return }
+        var interpolated = base.interpolated(amount: presetIntensity)
+        interpolated.crop = parameters.crop
+        parameters = interpolated
+        schedulePreviewRender()
+    }
+
+    func saveCurrentAsPreset(name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let created = presetStore.saveUserPreset(name: trimmed, parameters: parameters)
+        presets = presetStore.loadAllPresets()
+        activePresetID = created.id
+        activePresetBaseParameters = created.parameters
+        presetIntensity = 1.0
+        generateThumbnail(for: created)
+        showBanner("Đã lưu cài đặt sẵn \"\(created.name)\".", style: .success)
+    }
+
+    func deletePreset(_ preset: PhotoPreset) {
+        guard !preset.isBuiltIn else { return }
+        presetStore.deleteUserPreset(id: preset.id)
+        presets = presetStore.loadAllPresets()
+        presetThumbnails.removeValue(forKey: preset.id)
+        if activePresetID == preset.id {
+            activePresetID = nil
+            activePresetBaseParameters = nil
+        }
+        showBanner("Đã xóa cài đặt sẵn \"\(preset.name)\".", style: .info)
+    }
+
+    // MARK: - HSL & Color Grading
+
+    func updateHSL(channel: HSLColorChannel, hue: Double? = nil, saturation: Double? = nil, luminance: Double? = nil) {
+        var current = parameters.hslMix[channel]
+        if let hue { current.hue = hue }
+        if let saturation { current.saturation = saturation }
+        if let luminance { current.luminance = luminance }
+        parameters.hslMix[channel] = current
+        activePresetID = nil
+        schedulePreviewRender()
+    }
+
+    func resetHSLChannel(_ channel: HSLColorChannel) {
+        guard !parameters.hslMix[channel].isIdentity else { return }
+        pushUndoState(parameters)
+        parameters.hslMix[channel] = .identity
+        activePresetID = nil
+        schedulePreviewRender()
+    }
+
+    func updateColorGrading(_ update: (inout ColorGradingParameters) -> Void) {
+        update(&parameters.colorGrading)
+        activePresetID = nil
+        schedulePreviewRender()
+    }
+
+    func resetColorGrading() {
+        guard !parameters.colorGrading.isIdentity else { return }
+        pushUndoState(parameters)
+        parameters.colorGrading = .identity
+        activePresetID = nil
+        schedulePreviewRender()
+    }
+
+    // MARK: - Crop & Transform
+
+    func setAspectRatio(_ ratio: CropAspectRatio) {
+        guard parameters.crop.aspectRatio != ratio else { return }
+        pushUndoState(parameters)
+        parameters.crop.aspectRatio = ratio
+        schedulePreviewRender()
+    }
+
+    func rotateLeft() {
+        pushUndoState(parameters)
+        parameters.crop.quarterTurns = (parameters.crop.quarterTurns + 3) % 4
+        schedulePreviewRender()
+    }
+
+    func rotateRight() {
+        pushUndoState(parameters)
+        parameters.crop.quarterTurns = (parameters.crop.quarterTurns + 1) % 4
+        schedulePreviewRender()
+    }
+
+    func toggleFlipHorizontal() {
+        pushUndoState(parameters)
+        parameters.crop.flipHorizontal.toggle()
+        schedulePreviewRender()
+    }
+
+    func toggleFlipVertical() {
+        pushUndoState(parameters)
+        parameters.crop.flipVertical.toggle()
+        schedulePreviewRender()
+    }
+
+    func updateStraighten(_ degrees: Double) {
+        parameters.crop.straightenDegrees = min(max(degrees, -45.0), 45.0)
+        schedulePreviewRender()
+    }
+
+    func resetCrop() {
+        guard !parameters.crop.isIdentity else { return }
+        pushUndoState(parameters)
+        parameters.crop = .identity
+        schedulePreviewRender()
+    }
+
+    // MARK: - Save
 
     func saveEditedPhoto() {
         guard let originalCIImage, !isExporting else { return }
@@ -216,15 +401,61 @@ final class EditorViewModel {
         guard let proxyCIImage else { return }
         let currentParameters = parameters
         let engine = self.engine
+        let shouldComputeHistogram = self.showHistogram
 
         renderTask?.cancel()
         renderTask = Task.detached(priority: .userInitiated) {
             if Task.isCancelled { return }
-            let rendered = engine.renderUIImage(from: proxyCIImage, parameters: currentParameters)
+            let processed = engine.apply(currentParameters, to: proxyCIImage)
             if Task.isCancelled { return }
+            let rendered = engine.renderUIImage(from: proxyCIImage, parameters: currentParameters)
+            let hist = shouldComputeHistogram ? engine.computeHistogram(from: processed) : nil
+            if Task.isCancelled { return }
+
+            let basePreview = currentParameters.crop.isIdentity
+                ? nil
+                : engine.renderUIImage(from: engine.applyCropTransform(currentParameters.crop, to: proxyCIImage), parameters: .identity)
+
             await MainActor.run {
                 if !Task.isCancelled {
                     self.renderedPreviewUIImage = rendered
+                    if let basePreview {
+                        self.originalPreviewUIImage = basePreview
+                    } else if currentParameters.crop.isIdentity {
+                        self.originalPreviewUIImage = engine.renderUIImage(from: proxyCIImage, parameters: .identity)
+                    }
+                    if shouldComputeHistogram {
+                        self.histogramData = hist
+                    }
+                }
+            }
+        }
+    }
+
+    private func generatePresetThumbnails() {
+        guard let proxyCIImage else { return }
+        let items = presets
+        let engine = self.engine
+        thumbnailTask?.cancel()
+        thumbnailTask = Task.detached(priority: .utility) {
+            for preset in items {
+                if Task.isCancelled { return }
+                if let thumb = engine.renderPresetThumbnail(from: proxyCIImage, parameters: preset.parameters, size: 120) {
+                    await MainActor.run {
+                        self.presetThumbnails[preset.id] = thumb
+                    }
+                }
+            }
+        }
+    }
+
+    private func generateThumbnail(for preset: PhotoPreset) {
+        guard let proxyCIImage else { return }
+        let engine = self.engine
+        Task.detached(priority: .utility) {
+            if let thumb = engine.renderPresetThumbnail(from: proxyCIImage, parameters: preset.parameters, size: 120) {
+                await MainActor.run {
+                    self.presetThumbnails[preset.id] = thumb
                 }
             }
         }

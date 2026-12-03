@@ -39,11 +39,11 @@ Tài liệu này là bộ quy chuẩn kỷ luật bắt buộc dành cho mọi A
 2. **An toàn môi trường thực thi (PowerShell / Terminal):**
    - Khi chạy các script phức tạp hoặc có chuỗi ký tự đặc biệt trên terminal, ưu tiên tạo script tạm thời (`.mjs` hoặc `.py`), thực thi rồi xóa bỏ để tránh lỗi cú pháp escape chuỗi.
 
-## 5. QUY TẮC THIẾT KẾ GIAO DIỆN PHẲNG & HỆ THỐNG ICON SF SYMBOLS (BẮT BUỘC - KHÔNG DÙNG EMOJI)
+## 5. QUY TẮC THIẾT KẾ GIAO DIỆN LIQUID GLASS / PHẲNG & HỆ THỐNG ICON SF SYMBOLS (BẮT BUỘC - KHÔNG DÙNG EMOJI)
 
 - **Tuyệt đối KHÔNG sử dụng icon emoji** trong bất kỳ thành phần giao diện, nút bấm, menu, thanh công cụ, action sheet, tiêu đề modal, thông báo toast/alert, nhãn lựa chọn, hay tiêu đề kỹ thuật nào của ứng dụng.
-- Bắt buộc sử dụng **SF Symbols** vector phẳng chính thức của Apple iOS 18 cho toàn bộ giao diện Native SwiftUI.
-- **Phong cách thiết kế:** Giao diện phẳng (Flat UI), tối giản, tinh tế, hiện đại chuẩn Apple iOS 18; nhãn chữ (hoàn toàn Tiếng Việt) và biểu tượng phải tách biệt rõ ràng, không ghép emoji vào chuỗi văn bản.
+- Bắt buộc sử dụng **SF Symbols** vector phẳng chính thức của Apple cho toàn bộ giao diện Native SwiftUI.
+- **Phong cách thiết kế:** Giao diện **Liquid Glass chuẩn iOS 26+** (có fallback `.ultraThinMaterial` phẳng tối giản cho iOS 18–25), hiện đại, tinh tế; nhãn chữ (hoàn toàn Tiếng Việt) và biểu tượng phải tách biệt rõ ràng, không ghép emoji vào chuỗi văn bản.
 - **Quy tắc vĩnh viễn:** Mọi tính năng phát triển trong tương lai đều phải tuân thủ nguyên tắc này mà không cần hỏi lại người dùng.
 
 ## 6. CHECKLIST BẮT BUỘC TRƯỚC KHI BÁO CÁO HOÀN THÀNH

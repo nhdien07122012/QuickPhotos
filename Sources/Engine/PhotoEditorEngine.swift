@@ -3,6 +3,14 @@ import CoreImage.CIFilterBuiltins
 import Metal
 import UIKit
 
+struct HistogramData: Equatable, Sendable {
+    let red: [Float]
+    let green: [Float]
+    let blue: [Float]
+
+    static let empty = HistogramData(red: [], green: [], blue: [])
+}
+
 final class PhotoEditorEngine: @unchecked Sendable {
     static let shared = PhotoEditorEngine()
 
@@ -41,12 +49,12 @@ final class PhotoEditorEngine: @unchecked Sendable {
     }
 
     func apply(_ parameters: EditParameters, to inputImage: CIImage) -> CIImage {
-        let targetExtent = inputImage.extent
-        guard !parameters.isIdentity else {
-            return inputImage
-        }
+        var current = applyCropTransform(parameters.crop, to: inputImage)
+        let targetExtent = current.extent
 
-        var current = inputImage
+        guard !parameters.isIdentity else {
+            return current
+        }
 
         if abs(parameters.exposure) > 0.0001 {
             let exposure = CIFilter.exposureAdjust()
@@ -80,6 +88,46 @@ final class PhotoEditorEngine: @unchecked Sendable {
             }
         }
 
+        // Hợp nhất Điểm trắng, Điểm đen, Đường cong sắc độ và Phai màu phim (Fade) qua CIToneCurve
+        if abs(parameters.whites) > 0.0001 ||
+            abs(parameters.blacks) > 0.0001 ||
+            abs(parameters.curveShadows) > 0.0001 ||
+            abs(parameters.curveMidtones) > 0.0001 ||
+            abs(parameters.curveHighlights) > 0.0001 ||
+            parameters.fade > 0.0001 {
+            let y0 = min(max(parameters.fade * 0.18 + max(0.0, parameters.blacks) * 0.06, 0.0), 0.25)
+            let x0 = min(max(parameters.blacks < 0 ? (-parameters.blacks * 0.12) : 0.0, 0.0), 0.18)
+
+            let y4 = min(max(1.0 + min(0.0, parameters.whites) * 0.12, 0.78), 1.0)
+            let x4 = min(max(parameters.whites > 0 ? (1.0 - parameters.whites * 0.12) : 1.0, 0.82), 1.0)
+
+            let y1 = min(max(0.25 + parameters.curveShadows * 0.14 + parameters.blacks * 0.08 + parameters.fade * 0.10, y0 + 0.02), 0.55)
+            let y2 = min(max(0.50 + parameters.curveMidtones * 0.18, y1 + 0.03), 0.82)
+            let y3 = min(max(0.75 + parameters.curveHighlights * 0.14 + parameters.whites * 0.08, y2 + 0.03), y4 - 0.02)
+
+            let toneCurve = CIFilter.toneCurve()
+            toneCurve.inputImage = current
+            toneCurve.point0 = CGPoint(x: x0, y: y0)
+            toneCurve.point1 = CGPoint(x: 0.25, y: y1)
+            toneCurve.point2 = CGPoint(x: 0.50, y: y2)
+            toneCurve.point3 = CGPoint(x: 0.75, y: y3)
+            toneCurve.point4 = CGPoint(x: x4, y: y4)
+            if let output = toneCurve.outputImage {
+                current = output
+            }
+        }
+
+        if abs(parameters.dehaze) > 0.0001 {
+            let dehazeControls = CIFilter.colorControls()
+            dehazeControls.inputImage = current
+            dehazeControls.contrast = Float(1.0 + parameters.dehaze * 0.28)
+            dehazeControls.brightness = Float(-parameters.dehaze * 0.06)
+            dehazeControls.saturation = Float(max(0.2, 1.0 + parameters.dehaze * 0.22))
+            if let output = dehazeControls.outputImage {
+                current = output
+            }
+        }
+
         if abs(parameters.contrast) > 0.0001 || abs(parameters.saturation) > 0.0001 {
             let colorControls = CIFilter.colorControls()
             colorControls.inputImage = current
@@ -93,7 +141,6 @@ final class PhotoEditorEngine: @unchecked Sendable {
         if abs(parameters.warmth) > 0.0001 || abs(parameters.tint) > 0.0001 {
             let tempAndTint = CIFilter.temperatureAndTint()
             tempAndTint.inputImage = current
-            // inputNeutral > 6500K làm ảnh ấm hơn khi map tới target 6500K; < 6500K làm ảnh lạnh hơn.
             tempAndTint.neutral = CIVector(x: 6500.0 + parameters.warmth * 2500.0, y: parameters.tint * 100.0)
             tempAndTint.targetNeutral = CIVector(x: 6500.0, y: 0.0)
             if let output = tempAndTint.outputImage {
@@ -106,6 +153,38 @@ final class PhotoEditorEngine: @unchecked Sendable {
             vibrance.inputImage = current
             vibrance.amount = Float(parameters.vibrance)
             if let output = vibrance.outputImage {
+                current = output
+            }
+        }
+
+        if !parameters.hslMix.isIdentity || !parameters.colorGrading.isIdentity {
+            let cubeData = ColorCubeBuilder.cubeData(hsl: parameters.hslMix, grading: parameters.colorGrading)
+            let cubeFilter = CIFilter.colorCubeWithColorSpace()
+            cubeFilter.inputImage = current
+            cubeFilter.cubeDimension = Float(ColorCubeBuilder.dimension)
+            cubeFilter.cubeData = cubeData
+            cubeFilter.colorSpace = srgbColorSpace
+            if let output = cubeFilter.outputImage {
+                current = output
+            }
+        }
+
+        if abs(parameters.clarity) > 0.0001 {
+            let unsharp = CIFilter.unsharpMask()
+            unsharp.inputImage = current
+            unsharp.radius = 28.0
+            unsharp.intensity = Float(parameters.clarity * 0.55)
+            if let output = unsharp.outputImage {
+                current = output
+            }
+        }
+
+        if parameters.noiseReduction > 0.0001 {
+            let nr = CIFilter.noiseReduction()
+            nr.inputImage = current
+            nr.noiseLevel = Float(parameters.noiseReduction * 0.05)
+            nr.sharpness = 0.4
+            if let output = nr.outputImage {
                 current = output
             }
         }
@@ -129,7 +208,78 @@ final class PhotoEditorEngine: @unchecked Sendable {
             }
         }
 
+        if parameters.grain > 0.0001, let grained = applyFilmGrain(to: current, extent: targetExtent, amount: parameters.grain) {
+            current = grained
+        }
+
         return current.cropped(to: targetExtent)
+    }
+
+    func applyCropTransform(_ crop: CropTransform, to inputImage: CIImage) -> CIImage {
+        guard !crop.isIdentity else {
+            return normalizeOrigin(of: inputImage)
+        }
+
+        var image = normalizeOrigin(of: inputImage)
+        var extent = image.extent
+
+        if crop.flipHorizontal {
+            let t = CGAffineTransform(translationX: extent.width, y: 0).scaledBy(x: -1, y: 1)
+            image = normalizeOrigin(of: image.transformed(by: t))
+            extent = image.extent
+        }
+
+        if crop.flipVertical {
+            let t = CGAffineTransform(translationX: 0, y: extent.height).scaledBy(x: 1, y: -1)
+            image = normalizeOrigin(of: image.transformed(by: t))
+            extent = image.extent
+        }
+
+        let turns = ((crop.quarterTurns % 4) + 4) % 4
+        if turns > 0 {
+            let angle = CGFloat(turns) * (.pi / 2.0)
+            image = normalizeOrigin(of: image.transformed(by: CGAffineTransform(rotationAngle: -angle)))
+            extent = image.extent
+        }
+
+        if abs(crop.straightenDegrees) > 0.01 {
+            let rad = CGFloat(crop.straightenDegrees) * .pi / 180.0
+            let w = extent.width
+            let h = extent.height
+            let cx = extent.midX
+            let cy = extent.midY
+            let sinA = abs(sin(rad))
+            let cosA = abs(cos(rad))
+            // Hệ số zoom vừa đủ để không lộ góc đen khi xoay nghiêng
+            let scaleX = (w * cosA + h * sinA) / max(w, 1)
+            let scaleY = (w * sinA + h * cosA) / max(h, 1)
+            let safeScale = max(scaleX, scaleY)
+
+            let transform = CGAffineTransform(translationX: cx, y: cy)
+                .rotated(by: -rad)
+                .scaledBy(x: safeScale, y: safeScale)
+                .translatedBy(x: -cx, y: -cy)
+            image = image.transformed(by: transform).cropped(to: extent)
+            image = normalizeOrigin(of: image)
+            extent = image.extent
+        }
+
+        if let targetRatio = crop.aspectRatio.numericRatio, targetRatio > 0, extent.height > 0 {
+            let currentRatio = extent.width / extent.height
+            var cropRect = extent
+            if currentRatio > targetRatio {
+                let newWidth = extent.height * targetRatio
+                cropRect.origin.x += (extent.width - newWidth) * 0.5
+                cropRect.size.width = newWidth
+            } else if currentRatio < targetRatio {
+                let newHeight = extent.width / targetRatio
+                cropRect.origin.y += (extent.height - newHeight) * 0.5
+                cropRect.size.height = newHeight
+            }
+            image = normalizeOrigin(of: image.cropped(to: cropRect.integral))
+        }
+
+        return image
     }
 
     func renderCGImage(from ciImage: CIImage, parameters: EditParameters) -> CGImage? {
@@ -146,6 +296,58 @@ final class PhotoEditorEngine: @unchecked Sendable {
             return nil
         }
         return UIImage(cgImage: cgImage)
+    }
+
+    func renderPresetThumbnail(from proxyCIImage: CIImage, parameters: EditParameters, size: CGFloat = 120) -> UIImage? {
+        let thumbSource = makeProxyImage(from: proxyCIImage, maxDimension: size)
+        var thumbParams = parameters
+        thumbParams.crop = .identity
+        return renderUIImage(from: thumbSource, parameters: thumbParams)
+    }
+
+    func computeHistogram(from ciImage: CIImage, binCount: Int = 64) -> HistogramData {
+        let extent = ciImage.extent
+        guard !extent.isEmpty, binCount > 4 else { return .empty }
+
+        let filter = CIFilter.areaHistogram()
+        filter.inputImage = ciImage
+        filter.extent = extent
+        filter.count = binCount
+        filter.scale = 1.0
+        guard let histImage = filter.outputImage else { return .empty }
+
+        var buffer = [Float](repeating: 0, count: binCount * 4)
+        context.render(
+            histImage,
+            toBitmap: &buffer,
+            rowBytes: binCount * 4 * MemoryLayout<Float>.size,
+            bounds: CGRect(x: 0, y: 0, width: binCount, height: 1),
+            format: .RGBAf,
+            colorSpace: srgbColorSpace
+        )
+
+        var rBins = [Float](repeating: 0, count: binCount)
+        var gBins = [Float](repeating: 0, count: binCount)
+        var bBins = [Float](repeating: 0, count: binCount)
+        var maxPeak: Float = 0.0001
+
+        for i in 0..<binCount {
+            let r = buffer[i * 4]
+            let g = buffer[i * 4 + 1]
+            let b = buffer[i * 4 + 2]
+            rBins[i] = r
+            gBins[i] = g
+            bBins[i] = b
+            maxPeak = max(maxPeak, r, g, b)
+        }
+
+        for i in 0..<binCount {
+            rBins[i] = min(max(rBins[i] / maxPeak, 0), 1)
+            gBins[i] = min(max(gBins[i] / maxPeak, 0), 1)
+            bBins[i] = min(max(bBins[i] / maxPeak, 0), 1)
+        }
+
+        return HistogramData(red: rBins, green: gBins, blue: bBins)
     }
 
     func exportImageData(
@@ -203,7 +405,39 @@ final class PhotoEditorEngine: @unchecked Sendable {
         result.highlights = luminance > 0.58 ? -0.22 : -0.08
         result.shadows = luminance < 0.42 ? 0.28 : 0.14
         result.vibrance = 0.22
+        result.clarity = 0.12
         result.sharpness = 0.15
         return result
+    }
+
+    private func normalizeOrigin(of image: CIImage) -> CIImage {
+        let extent = image.extent
+        guard !extent.isEmpty else { return image }
+        if extent.origin.x == 0 && extent.origin.y == 0 {
+            return image
+        }
+        return image.transformed(by: CGAffineTransform(translationX: -extent.origin.x, y: -extent.origin.y))
+    }
+
+    private func applyFilmGrain(to image: CIImage, extent: CGRect, amount: Double) -> CIImage? {
+        guard let noise = CIFilter(name: "CIRandomGenerator")?.outputImage else {
+            return nil
+        }
+        let croppedNoise = noise.cropped(to: extent)
+        let monochrome = CIFilter.colorControls()
+        monochrome.inputImage = croppedNoise
+        monochrome.saturation = 0.0
+        monochrome.contrast = 1.4
+        guard let grayNoise = monochrome.outputImage else { return nil }
+
+        let alphaScale = CIFilter.colorMatrix()
+        alphaScale.inputImage = grayNoise
+        alphaScale.aVector = CIVector(x: 0, y: 0, z: 0, w: CGFloat(amount * 0.14))
+        guard let fadedNoise = alphaScale.outputImage else { return nil }
+
+        let blend = CIFilter.softLightBlendMode()
+        blend.inputImage = fadedNoise
+        blend.backgroundImage = image
+        return blend.outputImage
     }
 }

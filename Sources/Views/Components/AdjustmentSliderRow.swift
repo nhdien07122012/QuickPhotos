@@ -57,11 +57,13 @@ struct AdjustmentSliderRow: View {
                 in: control.range,
                 onEditingChanged: onEditingChanged
             )
-            .tint(isModified ? Color.accentColor : Color(white: 0.45))
+            .tint(isModified ? Color.accentColor : Color(white: 0.48))
             .onTapGesture(count: 2) {
                 onReset()
             }
         }
-        .padding(.vertical, 4)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .liquidGlassSurface(cornerRadius: 14)
     }
 }

@@ -1,8 +1,55 @@
 import Foundation
+import SwiftUI
+
+enum EditorTab: String, CaseIterable, Identifiable, Sendable {
+    case presets
+    case light
+    case color
+    case effects
+    case detail
+    case crop
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .presets:
+            return "Cài đặt sẵn"
+        case .light:
+            return "Ánh sáng"
+        case .color:
+            return "Màu sắc"
+        case .effects:
+            return "Hiệu ứng"
+        case .detail:
+            return "Chi tiết"
+        case .crop:
+            return "Cắt xoay"
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .presets:
+            return "wand.and.rays"
+        case .light:
+            return "sun.max"
+        case .color:
+            return "paintpalette"
+        case .effects:
+            return "camera.filters"
+        case .detail:
+            return "camera.aperture"
+        case .crop:
+            return "crop.rotate"
+        }
+    }
+}
 
 enum AdjustmentCategory: String, CaseIterable, Identifiable, Sendable {
     case light
     case color
+    case effects
     case detail
 
     var id: String { rawValue }
@@ -13,6 +60,8 @@ enum AdjustmentCategory: String, CaseIterable, Identifiable, Sendable {
             return "Ánh sáng"
         case .color:
             return "Màu sắc"
+        case .effects:
+            return "Hiệu ứng"
         case .detail:
             return "Chi tiết"
         }
@@ -24,6 +73,8 @@ enum AdjustmentCategory: String, CaseIterable, Identifiable, Sendable {
             return "sun.max"
         case .color:
             return "paintpalette"
+        case .effects:
+            return "camera.filters"
         case .detail:
             return "camera.aperture"
         }
@@ -35,73 +86,89 @@ enum AdjustmentControl: String, CaseIterable, Identifiable, Sendable {
     case contrast
     case highlights
     case shadows
+    case whites
+    case blacks
+    case curveShadows
+    case curveMidtones
+    case curveHighlights
+
     case warmth
     case tint
     case vibrance
     case saturation
-    case sharpness
+
+    case clarity
+    case dehaze
+    case fade
+    case grain
     case vignette
+
+    case sharpness
+    case noiseReduction
 
     var id: String { rawValue }
 
     var category: AdjustmentCategory {
         switch self {
-        case .exposure, .contrast, .highlights, .shadows:
+        case .exposure, .contrast, .highlights, .shadows, .whites, .blacks,
+             .curveShadows, .curveMidtones, .curveHighlights:
             return .light
         case .warmth, .tint, .vibrance, .saturation:
             return .color
-        case .sharpness, .vignette:
+        case .clarity, .dehaze, .fade, .grain, .vignette:
+            return .effects
+        case .sharpness, .noiseReduction:
             return .detail
         }
     }
 
     var title: String {
         switch self {
-        case .exposure:
-            return "Phơi sáng"
-        case .contrast:
-            return "Tương phản"
-        case .highlights:
-            return "Vùng sáng"
-        case .shadows:
-            return "Vùng tối"
-        case .warmth:
-            return "Độ ấm"
-        case .tint:
-            return "Sắc thái"
-        case .vibrance:
-            return "Độ rực màu"
-        case .saturation:
-            return "Bão hòa"
-        case .sharpness:
-            return "Độ nét"
-        case .vignette:
-            return "Tối góc"
+        case .exposure: return "Phơi sáng"
+        case .contrast: return "Tương phản"
+        case .highlights: return "Vùng sáng"
+        case .shadows: return "Vùng tối"
+        case .whites: return "Điểm trắng"
+        case .blacks: return "Điểm đen"
+        case .curveShadows: return "Đường cong tối"
+        case .curveMidtones: return "Đường cong giữa"
+        case .curveHighlights: return "Đường cong sáng"
+        case .warmth: return "Độ ấm"
+        case .tint: return "Sắc thái"
+        case .vibrance: return "Độ rực màu"
+        case .saturation: return "Bão hòa"
+        case .clarity: return "Độ rõ nét"
+        case .dehaze: return "Khử sương mù"
+        case .fade: return "Phai màu phim"
+        case .grain: return "Hạt phim"
+        case .vignette: return "Tối góc"
+        case .sharpness: return "Độ nét"
+        case .noiseReduction: return "Giảm nhiễu"
         }
     }
 
     var symbolName: String {
         switch self {
-        case .exposure:
-            return "plusminus.circle"
-        case .contrast:
-            return "circle.lefthalf.filled"
-        case .highlights:
-            return "sun.min"
-        case .shadows:
-            return "moon"
-        case .warmth:
-            return "thermometer.medium"
-        case .tint:
-            return "drop.halffull"
-        case .vibrance:
-            return "sparkles"
-        case .saturation:
-            return "circle.hexagongrid"
-        case .sharpness:
-            return "triangle"
-        case .vignette:
-            return "viewfinder"
+        case .exposure: return "plusminus.circle"
+        case .contrast: return "circle.lefthalf.filled"
+        case .highlights: return "sun.min"
+        case .shadows: return "moon"
+        case .whites: return "circle.fill"
+        case .blacks: return "circle"
+        case .curveShadows: return "point.bottomleft.forward.to.point.topright.scurvepath"
+        case .curveMidtones: return "waveform.path"
+        case .curveHighlights: return "sun.max.fill"
+        case .warmth: return "thermometer.medium"
+        case .tint: return "drop.halffull"
+        case .vibrance: return "sparkles"
+        case .saturation: return "circle.hexagongrid"
+        case .clarity: return "diamond"
+        case .dehaze: return "cloud.sun"
+        case .fade: return "aqi.medium"
+        case .grain: return "circle.dotted"
+        case .vignette: return "viewfinder"
+        case .sharpness: return "triangle"
+        case .noiseReduction: return "waveform.badge.minus"
         }
     }
 
@@ -109,9 +176,12 @@ enum AdjustmentControl: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .exposure:
             return -2.0...2.0
-        case .contrast, .highlights, .shadows, .warmth, .tint, .vibrance, .saturation:
+        case .contrast, .highlights, .shadows, .whites, .blacks,
+             .curveShadows, .curveMidtones, .curveHighlights,
+             .warmth, .tint, .vibrance, .saturation,
+             .clarity, .dehaze:
             return -1.0...1.0
-        case .sharpness, .vignette:
+        case .fade, .grain, .vignette, .sharpness, .noiseReduction:
             return 0.0...1.0
         }
     }
@@ -125,19 +195,308 @@ enum AdjustmentControl: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+enum HSLColorChannel: String, CaseIterable, Identifiable, Codable, Sendable {
+    case red
+    case orange
+    case yellow
+    case green
+    case blue
+    case purple
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .red: return "Đỏ"
+        case .orange: return "Cam"
+        case .yellow: return "Vàng"
+        case .green: return "Lục"
+        case .blue: return "Lam"
+        case .purple: return "Tím"
+        }
+    }
+
+    /// Tâm màu theo độ (0-360) trong không gian HSV.
+    var centerHueDegrees: Double {
+        switch self {
+        case .red: return 0.0
+        case .orange: return 30.0
+        case .yellow: return 60.0
+        case .green: return 120.0
+        case .blue: return 225.0
+        case .purple: return 285.0
+        }
+    }
+
+    var displayColor: Color {
+        switch self {
+        case .red: return Color(red: 0.96, green: 0.28, blue: 0.28)
+        case .orange: return Color(red: 0.98, green: 0.56, blue: 0.18)
+        case .yellow: return Color(red: 0.96, green: 0.82, blue: 0.22)
+        case .green: return Color(red: 0.24, green: 0.80, blue: 0.42)
+        case .blue: return Color(red: 0.20, green: 0.56, blue: 0.98)
+        case .purple: return Color(red: 0.68, green: 0.36, blue: 0.96)
+        }
+    }
+}
+
+struct HSLAdjustment: Codable, Equatable, Hashable, Sendable {
+    var hue: Double = 0.0
+    var saturation: Double = 0.0
+    var luminance: Double = 0.0
+
+    static let identity = HSLAdjustment()
+
+    var isIdentity: Bool {
+        abs(hue) < 0.0001 && abs(saturation) < 0.0001 && abs(luminance) < 0.0001
+    }
+
+    func interpolated(amount: Double) -> HSLAdjustment {
+        HSLAdjustment(
+            hue: hue * amount,
+            saturation: saturation * amount,
+            luminance: luminance * amount
+        )
+    }
+}
+
+struct HSLColorMix: Codable, Equatable, Hashable, Sendable {
+    var red: HSLAdjustment = .identity
+    var orange: HSLAdjustment = .identity
+    var yellow: HSLAdjustment = .identity
+    var green: HSLAdjustment = .identity
+    var blue: HSLAdjustment = .identity
+    var purple: HSLAdjustment = .identity
+
+    static let identity = HSLColorMix()
+
+    var isIdentity: Bool {
+        red.isIdentity && orange.isIdentity && yellow.isIdentity &&
+        green.isIdentity && blue.isIdentity && purple.isIdentity
+    }
+
+    subscript(channel: HSLColorChannel) -> HSLAdjustment {
+        get {
+            switch channel {
+            case .red: return red
+            case .orange: return orange
+            case .yellow: return yellow
+            case .green: return green
+            case .blue: return blue
+            case .purple: return purple
+            }
+        }
+        set {
+            let clamped = HSLAdjustment(
+                hue: min(max(newValue.hue, -1.0), 1.0),
+                saturation: min(max(newValue.saturation, -1.0), 1.0),
+                luminance: min(max(newValue.luminance, -1.0), 1.0)
+            )
+            switch channel {
+            case .red: red = clamped
+            case .orange: orange = clamped
+            case .yellow: yellow = clamped
+            case .green: green = clamped
+            case .blue: blue = clamped
+            case .purple: purple = clamped
+            }
+        }
+    }
+
+    func interpolated(amount: Double) -> HSLColorMix {
+        HSLColorMix(
+            red: red.interpolated(amount: amount),
+            orange: orange.interpolated(amount: amount),
+            yellow: yellow.interpolated(amount: amount),
+            green: green.interpolated(amount: amount),
+            blue: blue.interpolated(amount: amount),
+            purple: purple.interpolated(amount: amount)
+        )
+    }
+}
+
+struct ColorGradingParameters: Codable, Equatable, Hashable, Sendable {
+    var shadowHue: Double = 220.0
+    var shadowSaturation: Double = 0.0
+    var highlightHue: Double = 40.0
+    var highlightSaturation: Double = 0.0
+    var balance: Double = 0.0
+
+    static let identity = ColorGradingParameters()
+
+    var isIdentity: Bool {
+        abs(shadowSaturation) < 0.0001 && abs(highlightSaturation) < 0.0001
+    }
+
+    func interpolated(amount: Double) -> ColorGradingParameters {
+        ColorGradingParameters(
+            shadowHue: shadowHue,
+            shadowSaturation: shadowSaturation * amount,
+            highlightHue: highlightHue,
+            highlightSaturation: highlightSaturation * amount,
+            balance: balance
+        )
+    }
+}
+
+enum CropAspectRatio: String, CaseIterable, Identifiable, Codable, Sendable {
+    case original
+    case square
+    case portrait4x5
+    case portrait3x4
+    case classic2x3
+    case widescreen16x9
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .original: return "Gốc"
+        case .square: return "1:1"
+        case .portrait4x5: return "4:5"
+        case .portrait3x4: return "3:4"
+        case .classic2x3: return "2:3"
+        case .widescreen16x9: return "16:9"
+        }
+    }
+
+    var numericRatio: CGFloat? {
+        switch self {
+        case .original: return nil
+        case .square: return 1.0
+        case .portrait4x5: return 4.0 / 5.0
+        case .portrait3x4: return 3.0 / 4.0
+        case .classic2x3: return 2.0 / 3.0
+        case .widescreen16x9: return 16.0 / 9.0
+        }
+    }
+}
+
+struct CropTransform: Codable, Equatable, Hashable, Sendable {
+    var aspectRatio: CropAspectRatio = .original
+    var straightenDegrees: Double = 0.0
+    var quarterTurns: Int = 0
+    var flipHorizontal: Bool = false
+    var flipVertical: Bool = false
+
+    static let identity = CropTransform()
+
+    var isIdentity: Bool {
+        aspectRatio == .original &&
+        abs(straightenDegrees) < 0.001 &&
+        (quarterTurns % 4) == 0 &&
+        !flipHorizontal &&
+        !flipVertical
+    }
+}
+
 struct EditParameters: Codable, Equatable, Sendable {
     var exposure: Double = 0.0
     var contrast: Double = 0.0
     var highlights: Double = 0.0
     var shadows: Double = 0.0
+    var whites: Double = 0.0
+    var blacks: Double = 0.0
+    var curveShadows: Double = 0.0
+    var curveMidtones: Double = 0.0
+    var curveHighlights: Double = 0.0
+
     var warmth: Double = 0.0
     var tint: Double = 0.0
     var vibrance: Double = 0.0
     var saturation: Double = 0.0
-    var sharpness: Double = 0.0
+
+    var clarity: Double = 0.0
+    var dehaze: Double = 0.0
+    var fade: Double = 0.0
+    var grain: Double = 0.0
     var vignette: Double = 0.0
 
+    var sharpness: Double = 0.0
+    var noiseReduction: Double = 0.0
+
+    var hslMix: HSLColorMix = .identity
+    var colorGrading: ColorGradingParameters = .identity
+    var crop: CropTransform = .identity
+
     static let identity = EditParameters()
+
+    init(
+        exposure: Double = 0.0,
+        contrast: Double = 0.0,
+        highlights: Double = 0.0,
+        shadows: Double = 0.0,
+        whites: Double = 0.0,
+        blacks: Double = 0.0,
+        curveShadows: Double = 0.0,
+        curveMidtones: Double = 0.0,
+        curveHighlights: Double = 0.0,
+        warmth: Double = 0.0,
+        tint: Double = 0.0,
+        vibrance: Double = 0.0,
+        saturation: Double = 0.0,
+        clarity: Double = 0.0,
+        dehaze: Double = 0.0,
+        fade: Double = 0.0,
+        grain: Double = 0.0,
+        vignette: Double = 0.0,
+        sharpness: Double = 0.0,
+        noiseReduction: Double = 0.0,
+        hslMix: HSLColorMix = .identity,
+        colorGrading: ColorGradingParameters = .identity,
+        crop: CropTransform = .identity
+    ) {
+        self.exposure = exposure
+        self.contrast = contrast
+        self.highlights = highlights
+        self.shadows = shadows
+        self.whites = whites
+        self.blacks = blacks
+        self.curveShadows = curveShadows
+        self.curveMidtones = curveMidtones
+        self.curveHighlights = curveHighlights
+        self.warmth = warmth
+        self.tint = tint
+        self.vibrance = vibrance
+        self.saturation = saturation
+        self.clarity = clarity
+        self.dehaze = dehaze
+        self.fade = fade
+        self.grain = grain
+        self.vignette = vignette
+        self.sharpness = sharpness
+        self.noiseReduction = noiseReduction
+        self.hslMix = hslMix
+        self.colorGrading = colorGrading
+        self.crop = crop
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        exposure = try c.decodeIfPresent(Double.self, forKey: .exposure) ?? 0.0
+        contrast = try c.decodeIfPresent(Double.self, forKey: .contrast) ?? 0.0
+        highlights = try c.decodeIfPresent(Double.self, forKey: .highlights) ?? 0.0
+        shadows = try c.decodeIfPresent(Double.self, forKey: .shadows) ?? 0.0
+        whites = try c.decodeIfPresent(Double.self, forKey: .whites) ?? 0.0
+        blacks = try c.decodeIfPresent(Double.self, forKey: .blacks) ?? 0.0
+        curveShadows = try c.decodeIfPresent(Double.self, forKey: .curveShadows) ?? 0.0
+        curveMidtones = try c.decodeIfPresent(Double.self, forKey: .curveMidtones) ?? 0.0
+        curveHighlights = try c.decodeIfPresent(Double.self, forKey: .curveHighlights) ?? 0.0
+        warmth = try c.decodeIfPresent(Double.self, forKey: .warmth) ?? 0.0
+        tint = try c.decodeIfPresent(Double.self, forKey: .tint) ?? 0.0
+        vibrance = try c.decodeIfPresent(Double.self, forKey: .vibrance) ?? 0.0
+        saturation = try c.decodeIfPresent(Double.self, forKey: .saturation) ?? 0.0
+        clarity = try c.decodeIfPresent(Double.self, forKey: .clarity) ?? 0.0
+        dehaze = try c.decodeIfPresent(Double.self, forKey: .dehaze) ?? 0.0
+        fade = try c.decodeIfPresent(Double.self, forKey: .fade) ?? 0.0
+        grain = try c.decodeIfPresent(Double.self, forKey: .grain) ?? 0.0
+        vignette = try c.decodeIfPresent(Double.self, forKey: .vignette) ?? 0.0
+        sharpness = try c.decodeIfPresent(Double.self, forKey: .sharpness) ?? 0.0
+        noiseReduction = try c.decodeIfPresent(Double.self, forKey: .noiseReduction) ?? 0.0
+        hslMix = try c.decodeIfPresent(HSLColorMix.self, forKey: .hslMix) ?? .identity
+        colorGrading = try c.decodeIfPresent(ColorGradingParameters.self, forKey: .colorGrading) ?? .identity
+        crop = try c.decodeIfPresent(CropTransform.self, forKey: .crop) ?? .identity
+    }
 
     var isIdentity: Bool {
         self == .identity
@@ -149,12 +508,22 @@ struct EditParameters: Codable, Equatable, Sendable {
         case .contrast: return contrast
         case .highlights: return highlights
         case .shadows: return shadows
+        case .whites: return whites
+        case .blacks: return blacks
+        case .curveShadows: return curveShadows
+        case .curveMidtones: return curveMidtones
+        case .curveHighlights: return curveHighlights
         case .warmth: return warmth
         case .tint: return tint
         case .vibrance: return vibrance
         case .saturation: return saturation
-        case .sharpness: return sharpness
+        case .clarity: return clarity
+        case .dehaze: return dehaze
+        case .fade: return fade
+        case .grain: return grain
         case .vignette: return vignette
+        case .sharpness: return sharpness
+        case .noiseReduction: return noiseReduction
         }
     }
 
@@ -166,12 +535,22 @@ struct EditParameters: Codable, Equatable, Sendable {
         case .contrast: contrast = clamped
         case .highlights: highlights = clamped
         case .shadows: shadows = clamped
+        case .whites: whites = clamped
+        case .blacks: blacks = clamped
+        case .curveShadows: curveShadows = clamped
+        case .curveMidtones: curveMidtones = clamped
+        case .curveHighlights: curveHighlights = clamped
         case .warmth: warmth = clamped
         case .tint: tint = clamped
         case .vibrance: vibrance = clamped
         case .saturation: saturation = clamped
-        case .sharpness: sharpness = clamped
+        case .clarity: clarity = clamped
+        case .dehaze: dehaze = clamped
+        case .fade: fade = clamped
+        case .grain: grain = clamped
         case .vignette: vignette = clamped
+        case .sharpness: sharpness = clamped
+        case .noiseReduction: noiseReduction = clamped
         }
     }
 
@@ -182,12 +561,25 @@ struct EditParameters: Codable, Equatable, Sendable {
             contrast: contrast * t,
             highlights: highlights * t,
             shadows: shadows * t,
+            whites: whites * t,
+            blacks: blacks * t,
+            curveShadows: curveShadows * t,
+            curveMidtones: curveMidtones * t,
+            curveHighlights: curveHighlights * t,
             warmth: warmth * t,
             tint: tint * t,
             vibrance: vibrance * t,
             saturation: saturation * t,
+            clarity: clarity * t,
+            dehaze: dehaze * t,
+            fade: fade * t,
+            grain: grain * t,
+            vignette: vignette * t,
             sharpness: sharpness * t,
-            vignette: vignette * t
+            noiseReduction: noiseReduction * t,
+            hslMix: hslMix.interpolated(amount: t),
+            colorGrading: colorGrading.interpolated(amount: t),
+            crop: crop
         )
     }
 }

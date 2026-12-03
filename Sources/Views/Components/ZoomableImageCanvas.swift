@@ -13,7 +13,7 @@ struct ZoomableImageCanvas: View {
     var body: some View {
         GeometryReader { geometry in
             ZStack {
-                Color(white: 0.06)
+                Color(white: 0.04)
 
                 if let image {
                     Image(uiImage: image)
@@ -64,16 +64,15 @@ struct ZoomableImageCanvas: View {
                 if isComparingOriginal && image != nil {
                     VStack {
                         HStack {
-                            Text("Ảnh gốc")
+                            Label("Ảnh gốc", systemImage: "eye")
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(.white)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .background(Color.black.opacity(0.75))
-                                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .liquidGlassCapsule()
                             Spacer()
                         }
-                        .padding(12)
+                        .padding(14)
                         Spacer()
                     }
                 }
@@ -81,8 +80,7 @@ struct ZoomableImageCanvas: View {
                 if isLoading {
                     ProgressView("Đang tải ảnh...")
                         .padding(16)
-                        .background(Color(white: 0.12).opacity(0.9))
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .liquidGlassSurface(cornerRadius: 16)
                 }
             }
         }

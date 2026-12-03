@@ -15,14 +15,16 @@ concurrency:
 jobs:
   build-ipa:
     name: Test and Package Unsigned IPA
-    runs-on: macos-15
+    runs-on: macos-26
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Show Xcode version
-        run: xcodebuild -version
+      - name: Show Xcode and SDK version
+        run: |
+          xcodebuild -version
+          xcrun --show-sdk-version --sdk iphoneos
 
       - name: Install XcodeGen
         run: brew install xcodegen

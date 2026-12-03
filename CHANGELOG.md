@@ -2,6 +2,26 @@
 
 Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại đây theo quy tắc bắt buộc trong `AGENTS.md`.
 
+## [v1.1.0] - Build 2 - 2026-12-03
+
+- Commit: pending
+- GitHub Actions Run: pending
+- Mục tiêu thay đổi tóm tắt: Thiết kế bộ App Icon 3 biến thể Trắng / Đen / Clear-Tinted chuẩn iOS 18+, tái thiết kế giao diện Liquid Glass iOS 26+ kèm Menu Bar nổi, và bổ sung đầy đủ bộ công cụ chỉnh ảnh chuẩn Lightroom (Preset, Điểm trắng/đen, Đường cong sắc độ, Histogram RGB, Trộn màu HSL 6 dải, Phân màu Shadows/Highlights, Hiệu ứng Clarity/Dehaze/Fade/Grain, Chi tiết Giảm nhiễu, Cắt/Xoay/Cân bằng góc nghiêng).
+- Chi tiết kỹ thuật các file đã chỉnh sửa:
+  - `Resources/Assets.xcassets/AppIcon.appiconset/*`: Tạo 3 icon 1024x1024 `AppIcon-Light.png` (RGB), `AppIcon-Dark.png` (RGBA trong suốt) và `AppIcon-Tinted.png` (RGBA luminosity mask) kèm `Contents.json` chuẩn iOS 18+.
+  - `Sources/Theme/LiquidGlassStyle.swift`: Hệ thống modifier Liquid Glass iOS 26+ (`GlassEffectContainer`, `.glassEffect`, `.buttonStyle(.glass)` / `.glassProminent`) có fallback vật liệu kính cho iOS 18-25.
+  - `Sources/Models/EditParameters.swift`, `Sources/Models/PhotoPreset.swift`, `Sources/Services/PresetStore.swift`: Mở rộng toàn bộ tham số Lightroom (tương thích ngược JSON Build 1), 6 preset tích hợp và lưu/xóa preset cá nhân.
+  - `Sources/Engine/ColorCubeBuilder.swift`, `Sources/Engine/PhotoEditorEngine.swift`: Bổ sung 3D LUT `CIColorCubeWithColorSpace` cho HSL 6 kênh + Phân màu, Đường cong sắc độ hợp nhất, Khử sương mù, Độ rõ nét, Hạt phim, Giảm nhiễu, Cắt/Xoay/Cân bằng góc nghiêng và tính toán Histogram RGB.
+  - `Sources/ViewModels/EditorViewModel.swift`, `Sources/Views/EditorView.swift`, `Sources/Views/Components/*`: Tái thiết kế UI với `FloatingGlassMenuBar`, `HistogramOverlayView`, `ToneCurvePreviewView`, `PresetStripView`, `ColorMixerPanelView`, `CropControlsView` và nút nổi Liquid Glass.
+  - `.github/workflows/build-ipa.yml`: Chuyển runner CI sang `macos-26` (Xcode 26 / iOS 26 SDK).
+  - `Tests/PhotoEditorEngineTests.swift`: Bổ sung 5 Unit Test kiểm tra tương thích JSON, Cắt/Xoay, HSL/Color Grading, Phai màu phim và Histogram RGB.
+  - `AGENTS.md`, `GEMINI.md`, `Sources/App/AppVersion.swift`, `project.yml`: Cập nhật chuẩn Liquid Glass và nâng phiên bản lên `v1.1.0` (`v1.1` - Build 2).
+- Lệnh hoàn tác mẫu:
+
+```bash
+git revert <commit_sha> --no-edit
+```
+
 ## [v1.0.0] - Build 1 - 2026-12-03
 
 - Commit: `4b10b87d65281f81b34921193eeddd02d41c0a7a`
