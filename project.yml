@@ -1,0 +1,52 @@
+name: QuickPhotos
+options:
+  bundleIdPrefix: com.nhdien
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.10"
+targets:
+  QuickPhotos:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+      - path: Resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nhdien.quickphotos
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        INFOPLIST_KEY_CFBundleDisplayName: "QuickPhotos"
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait"
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "QuickPhotos cần quyền truy cập thư viện để chọn và chỉnh sửa ảnh của bạn."
+        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "QuickPhotos cần quyền để lưu ảnh đã chỉnh sửa vào thư viện ảnh."
+  QuickPhotosTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: QuickPhotos
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/QuickPhotos.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/QuickPhotos"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+schemes:
+  QuickPhotos:
+    build:
+      targets:
+        QuickPhotos: all
+        QuickPhotosTests: [test]
+    test:
+      targets:
+        - QuickPhotosTests
