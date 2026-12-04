@@ -32,7 +32,7 @@ struct EditorView: View {
                             )
                             .ignoresSafeArea()
                         )
-                        .navigationTitle(viewModel.hasImage ? "" : "QuickPhotos")
+                        .navigationTitle(viewModel.hasImage ? tab.headerTitle : "QuickPhotos")
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar {
                             editorToolbarContent
@@ -118,6 +118,13 @@ struct EditorView: View {
                         Label("Tự động cân bằng", systemImage: "wand.and.stars")
                     }
 
+                    Button {
+                        newPresetName = ""
+                        showSavePresetSheet = true
+                    } label: {
+                        Label("Lưu thành preset", systemImage: "bookmark.fill")
+                    }
+
                     Button(role: .destructive) {
                         viewModel.resetAll()
                     } label: {
@@ -161,6 +168,9 @@ struct EditorView: View {
 
     private func editorContent(for tab: EditorTab) -> some View {
         GeometryReader { geometry in
+            let isAdjustTab = (tab == .adjust)
+            let canvasRatio: CGFloat = isAdjustTab ? 0.64 : 0.48
+
             VStack(spacing: 8) {
                 ZStack(alignment: .topTrailing) {
                     ZoomableImageCanvas(
@@ -179,37 +189,87 @@ struct EditorView: View {
                             .padding(10)
                     }
                 }
-                .padding(.horizontal, 12)
-                .frame(height: max(220, geometry.size.height * 0.50))
-
-                HStack(spacing: 6) {
-                    Image(systemName: "hand.tap")
-                        .font(.caption2)
-                    Text("Giữ ảnh xem gốc · Chạm đúp thanh trượt để đặt lại")
-                        .font(.caption2)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
+                .overlay(alignment: .bottom) {
+                    if isAdjustTab && !viewModel.isComparingOriginal {
+                        activeControlBadge
+                            .padding(.bottom, 10)
+                    }
                 }
-                .foregroundStyle(.secondary)
                 .padding(.horizontal, 12)
+                .frame(height: max(220, geometry.size.height * canvasRatio))
 
-                ScrollView {
-                    tabContentView(for: tab)
-                        .padding(.horizontal, 12)
-                        .padding(.top, 4)
-                        .padding(.bottom, 24)
+                if isAdjustTab {
+                    BasicAdjustmentDialView(
+                        selectedControl: $viewModel.selectedBasicControl,
+                        parameters: viewModel.parameters,
+                        onAutoEnhance: {
+                            viewModel.applyAutoEnhance()
+                        },
+                        onEditingChanged: { editing in
+                            if editing {
+                                viewModel.beginSliderEditing()
+                            } else {
+                                viewModel.endSliderEditing()
+                            }
+                        },
+                        onValueChanged: { control, newValue in
+                            viewModel.updateParameter(newValue, for: control)
+                        },
+                        onResetControl: { control in
+                            viewModel.resetSingle(control)
+                        }
+                    )
+                    .padding(.top, 2)
+                } else {
+                    HStack(spacing: 6) {
+                        Image(systemName: "hand.tap")
+                            .font(.caption2)
+                        Text("Giữ ảnh xem gốc · Chạm đúp thanh trượt để đặt lại")
+                            .font(.caption2)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                    }
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 12)
+
+                    ScrollView {
+                        tabContentView(for: tab)
+                            .padding(.horizontal, 12)
+                            .padding(.top, 4)
+                            .padding(.bottom, 24)
+                    }
                 }
             }
             .padding(.top, 4)
         }
     }
 
+    private var activeControlBadge: some View {
+        let control = viewModel.selectedBasicControl
+        let val = viewModel.parameters.value(for: control)
+        let scaled = Int((val * 100).rounded())
+        let labelText: String = scaled == 0
+            ? control.title.uppercased()
+            : "\(control.title.uppercased()) \(scaled > 0 ? "+\(scaled)" : "\(scaled)")"
+
+        return Text(labelText)
+            .font(.caption.weight(.semibold).monospacedDigit())
+            .foregroundStyle(.white)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 5)
+            .liquidGlassCapsule()
+    }
+
     @ViewBuilder
     private func tabContentView(for tab: EditorTab) -> some View {
         switch tab {
-        case .presets:
+        case .adjust:
+            EmptyView()
+
+        case .filters:
             PresetStripView(
-                presets: viewModel.presets,
+                builtInPresets: viewModel.builtInPresets,
+                userPresets: viewModel.userPresets,
                 thumbnails: viewModel.presetThumbnails,
                 activePresetID: viewModel.activePresetID,
                 intensity: $viewModel.presetIntensity,
@@ -228,53 +288,49 @@ struct EditorView: View {
                 }
             )
 
-        case .light:
-            VStack(spacing: 10) {
-                ToneCurvePreviewView(parameters: viewModel.parameters)
-                sliderList(for: .light)
-            }
-
-        case .color:
+        case .advanced:
             VStack(spacing: 12) {
-                sliderList(for: .color)
-                ColorMixerPanelView(
-                    selectedChannel: $viewModel.selectedHSLChannel,
-                    hslMix: viewModel.parameters.hslMix,
-                    colorGrading: viewModel.parameters.colorGrading,
-                    onEditingChanged: { editing in
-                        if editing {
-                            viewModel.beginSliderEditing()
-                        } else {
-                            viewModel.endSliderEditing()
-                        }
-                    },
-                    onUpdateHSL: { channel, h, s, l in
-                        viewModel.updateHSL(channel: channel, hue: h, saturation: s, luminance: l)
-                    },
-                    onResetHSLChannel: { channel in
-                        viewModel.resetHSLChannel(channel)
-                    },
-                    onUpdateColorGrading: { updater in
-                        viewModel.updateColorGrading(updater)
-                    },
-                    onResetColorGrading: {
-                        viewModel.resetColorGrading()
+                Picker("Nhóm nâng cao", selection: $viewModel.selectedAdvancedSubTab) {
+                    ForEach(AdvancedSubTab.allCases) { sub in
+                        Text(sub.title).tag(sub)
                     }
-                )
-            }
+                }
+                .pickerStyle(.segmented)
 
-        case .effects:
-            VStack(alignment: .leading, spacing: 14) {
-                Label("Hiệu ứng", systemImage: "camera.filters")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
-                sliderList(for: .effects)
+                switch viewModel.selectedAdvancedSubTab {
+                case .tone:
+                    ToneCurvePreviewView(parameters: viewModel.parameters)
+                    sliderList(for: AdjustmentControl.advancedToneControls)
 
-                Label("Chi tiết", systemImage: "camera.aperture")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .padding(.top, 4)
-                sliderList(for: .detail)
+                case .color:
+                    ColorMixerPanelView(
+                        selectedChannel: $viewModel.selectedHSLChannel,
+                        hslMix: viewModel.parameters.hslMix,
+                        colorGrading: viewModel.parameters.colorGrading,
+                        onEditingChanged: { editing in
+                            if editing {
+                                viewModel.beginSliderEditing()
+                            } else {
+                                viewModel.endSliderEditing()
+                            }
+                        },
+                        onUpdateHSL: { channel, h, s, l in
+                            viewModel.updateHSL(channel: channel, hue: h, saturation: s, luminance: l)
+                        },
+                        onResetHSLChannel: { channel in
+                            viewModel.resetHSLChannel(channel)
+                        },
+                        onUpdateColorGrading: { updater in
+                            viewModel.updateColorGrading(updater)
+                        },
+                        onResetColorGrading: {
+                            viewModel.resetColorGrading()
+                        }
+                    )
+
+                case .effects:
+                    sliderList(for: AdjustmentControl.advancedEffectControls)
+                }
             }
 
         case .crop:
@@ -312,9 +368,9 @@ struct EditorView: View {
         }
     }
 
-    private func sliderList(for category: AdjustmentCategory) -> some View {
+    private func sliderList(for controls: [AdjustmentControl]) -> some View {
         LazyVStack(spacing: 8) {
-            ForEach(AdjustmentControl.controls(in: category)) { control in
+            ForEach(controls) { control in
                 AdjustmentSliderRow(
                     control: control,
                     value: viewModel.parameters.value(for: control),
@@ -352,7 +408,7 @@ struct EditorView: View {
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(.primary)
 
-                    Text("Ánh sáng, đường cong sắc độ, trộn màu HSL, phân màu, hiệu ứng phim, cắt xoay và bộ cài đặt sẵn phong cách Liquid Glass.")
+                    Text("Điều chỉnh nhanh kiểu iPhone, bộ lọc & preset tự lưu, công cụ nâng cao HSL/đường cong và cắt xén trên nền Liquid Glass.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -417,16 +473,16 @@ struct EditorView: View {
     private var savePresetSheet: some View {
         NavigationStack {
             Form {
-                Section("Tên cài đặt sẵn") {
+                Section("Tên preset tự lưu") {
                     TextField("Ví dụ: Phim chiều ấm", text: $newPresetName)
                 }
                 Section {
-                    Text("Toàn bộ thông số ánh sáng, màu sắc, HSL, phân màu và hiệu ứng hiện tại sẽ được lưu lại để tái sử dụng nhanh.")
+                    Text("Toàn bộ thông số hiện tại sẽ được lưu vào mục Preset tự lưu trong tab Bộ lọc.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle("Lưu cài đặt sẵn")
+            .navigationTitle("Lưu preset")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {

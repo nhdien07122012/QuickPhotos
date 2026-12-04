@@ -26,13 +26,31 @@ struct StatusBanner: Equatable, Identifiable {
     let style: Style
 }
 
+enum AdvancedSubTab: String, CaseIterable, Identifiable, Sendable {
+    case tone
+    case color
+    case effects
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .tone: return "Sắc độ"
+        case .color: return "Màu sắc"
+        case .effects: return "Hiệu ứng"
+        }
+    }
+}
+
 @MainActor
 @Observable
 final class EditorViewModel {
     private let engine: PhotoEditorEngine
     private let presetStore: PresetStore
 
-    var selectedTab: EditorTab = .light
+    var selectedTab: EditorTab = .adjust
+    var selectedBasicControl: AdjustmentControl = .exposure
+    var selectedAdvancedSubTab: AdvancedSubTab = .color
     var selectedCategory: AdjustmentCategory = .light
     var selectedHSLChannel: HSLColorChannel = .red
 
@@ -92,16 +110,22 @@ final class EditorViewModel {
         return renderedPreviewUIImage ?? originalPreviewUIImage
     }
 
+    var builtInPresets: [PhotoPreset] {
+        presets.filter(\.isBuiltIn)
+    }
+
+    var userPresets: [PhotoPreset] {
+        presets.filter { !$0.isBuiltIn }
+    }
+
     func selectTab(_ tab: EditorTab) {
         selectedTab = tab
         switch tab {
-        case .light:
+        case .adjust:
             selectedCategory = .light
-        case .color:
+        case .advanced:
             selectedCategory = .color
-        case .effects:
-            selectedCategory = .effects
-        case .presets, .crop:
+        case .filters, .crop:
             break
         }
     }

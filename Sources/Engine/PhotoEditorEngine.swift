@@ -65,6 +65,26 @@ final class PhotoEditorEngine: @unchecked Sendable {
             }
         }
 
+        if abs(parameters.brilliance) > 0.0001 {
+            let hs = CIFilter.highlightShadowAdjust()
+            hs.inputImage = current
+            hs.shadowAmount = Float(parameters.brilliance * 0.45)
+            hs.highlightAmount = parameters.brilliance > 0
+                ? Float(max(0.55, 1.0 - parameters.brilliance * 0.25))
+                : 1.0
+            if let output = hs.outputImage {
+                current = output
+            }
+
+            let midControls = CIFilter.colorControls()
+            midControls.inputImage = current
+            midControls.brightness = Float(parameters.brilliance * 0.12)
+            midControls.contrast = Float(1.0 + parameters.brilliance * 0.14)
+            if let output = midControls.outputImage {
+                current = output
+            }
+        }
+
         if abs(parameters.highlights) > 0.0001 || abs(parameters.shadows) > 0.0001 {
             let highlightShadow = CIFilter.highlightShadowAdjust()
             highlightShadow.inputImage = current
@@ -128,10 +148,13 @@ final class PhotoEditorEngine: @unchecked Sendable {
             }
         }
 
-        if abs(parameters.contrast) > 0.0001 || abs(parameters.saturation) > 0.0001 {
+        if abs(parameters.contrast) > 0.0001 ||
+            abs(parameters.brightness) > 0.0001 ||
+            abs(parameters.saturation) > 0.0001 {
             let colorControls = CIFilter.colorControls()
             colorControls.inputImage = current
             colorControls.contrast = Float(1.0 + parameters.contrast * 0.5)
+            colorControls.brightness = Float(parameters.brightness * 0.35)
             colorControls.saturation = Float(max(0.0, 1.0 + parameters.saturation))
             if let output = colorControls.outputImage {
                 current = output
@@ -198,7 +221,17 @@ final class PhotoEditorEngine: @unchecked Sendable {
             }
         }
 
-        if parameters.vignette > 0.0001 {
+        if parameters.definition > 0.0001 {
+            let defMask = CIFilter.unsharpMask()
+            defMask.inputImage = current
+            defMask.radius = 12.0
+            defMask.intensity = Float(parameters.definition * 0.65)
+            if let output = defMask.outputImage {
+                current = output
+            }
+        }
+
+        if abs(parameters.vignette) > 0.0001 {
             let vignette = CIFilter.vignette()
             vignette.inputImage = current
             vignette.intensity = Float(parameters.vignette * 1.8)

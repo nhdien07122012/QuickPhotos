@@ -2,6 +2,24 @@
 
 Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại đây theo quy tắc bắt buộc trong `AGENTS.md`.
 
+## [v1.2.0] - Build 4 - 2026-12-04
+
+- Commit: pending
+- GitHub Actions Run: pending
+- Mục tiêu thay đổi tóm tắt: Thiết kế lại bố cục 4 tab chuẩn Apple Photos iOS 26 (`Điều chỉnh`, `Bộ lọc`, `Nâng cao`, `Cắt xén`): tách riêng khu vực `Preset tự lưu` bên dưới `Bộ lọc có sẵn`, làm mới tab `Điều chỉnh` với vòng tròn cuộn ngang + thước chia vạch gồm 15 công cụ cơ bản giống iPhone mặc định, và gom màu sắc/sắc độ/hiệu ứng chuyên sâu vào tab `Nâng cao`.
+- Chi tiết kỹ thuật các file đã chỉnh sửa:
+  - `Sources/Models/EditParameters.swift`, `Sources/Engine/PhotoEditorEngine.swift`: Cập nhật `EditorTab` thành 4 tab (`Điều chỉnh`, `Bộ lọc`, `Nâng cao`, `Cắt xén`), bổ sung `brilliance` (`Độ chói`), `brightness` (`Độ sáng`), `definition` (`Độ nét`), hỗ trợ `vignette` 2 chiều (`Độ sáng viền`), và khai báo `basicControls` (15 công cụ).
+  - `Sources/Views/Components/RulerScrubberView.swift`, `Sources/Views/Components/BasicAdjustmentDialView.swift`: Tạo bánh xe vòng tròn cuộn ngang + thước chia vạch dọc có snap điểm 0, phản hồi xúc giác và vòng cung tiến độ giống ứng dụng Ảnh mặc định iPhone.
+  - `Sources/Views/Components/PresetStripView.swift`: Tách riêng phần `Bộ lọc có sẵn` phía trên và khu vực `Preset tự lưu` phía dưới kèm nút Lưu mới, xóa preset cá nhân và thanh Cường độ.
+  - `Sources/ViewModels/EditorViewModel.swift`, `Sources/Views/EditorView.swift`: Hiển thị tiêu đề chế độ in hoa trên toolbar (`ĐIỀU CHỈNH`...), badge thông số nổi Liquid Glass ở đáy ảnh, tab `Nâng cao` gom Sắc độ / Màu sắc HSL & Phân màu / Hiệu ứng.
+  - `Tests/PhotoEditorEngineTests.swift`: Bổ sung 3 Unit Test kiểm tra đủ 15 công cụ cơ bản, `brightness`, `brilliance`, `definition` và `vignette` làm sáng viền.
+  - `Sources/App/AppVersion.swift`, `project.yml`: Nâng phiên bản UI `v1.2` (`1.2.0`) và tăng `BUILD_NUMBER` lên Build 4.
+- Lệnh hoàn tác mẫu:
+
+```bash
+git revert <commit_sha> --no-edit
+```
+
 ## [v1.1.0] - Build 3 - 2026-12-03
 
 - Commit: `17e153cbf6116d79c2ce09a60a7b13c3705a8010`

@@ -2,39 +2,38 @@ import Foundation
 import SwiftUI
 
 enum EditorTab: String, CaseIterable, Identifiable, Sendable {
-    case presets
-    case light
-    case color
-    case effects
+    case adjust
+    case filters
+    case advanced
     case crop
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .presets:
-            return "Mẫu màu"
-        case .light:
-            return "Ánh sáng"
-        case .color:
-            return "Màu sắc"
-        case .effects:
-            return "Hiệu ứng"
+        case .adjust:
+            return "Điều chỉnh"
+        case .filters:
+            return "Bộ lọc"
+        case .advanced:
+            return "Nâng cao"
         case .crop:
-            return "Cắt xoay"
+            return "Cắt xén"
         }
+    }
+
+    var headerTitle: String {
+        title.uppercased()
     }
 
     var symbolName: String {
         switch self {
-        case .presets:
-            return "wand.and.rays"
-        case .light:
-            return "sun.max"
-        case .color:
-            return "paintpalette"
-        case .effects:
+        case .adjust:
+            return "dial.medium"
+        case .filters:
             return "camera.filters"
+        case .advanced:
+            return "swatchpalette"
         case .crop:
             return "crop.rotate"
         }
@@ -78,19 +77,21 @@ enum AdjustmentCategory: String, CaseIterable, Identifiable, Sendable {
 
 enum AdjustmentControl: String, CaseIterable, Identifiable, Sendable {
     case exposure
-    case contrast
+    case brilliance
     case highlights
     case shadows
+    case contrast
+    case brightness
     case whites
     case blacks
     case curveShadows
     case curveMidtones
     case curveHighlights
 
+    case saturation
+    case vibrance
     case warmth
     case tint
-    case vibrance
-    case saturation
 
     case clarity
     case dehaze
@@ -99,20 +100,21 @@ enum AdjustmentControl: String, CaseIterable, Identifiable, Sendable {
     case vignette
 
     case sharpness
+    case definition
     case noiseReduction
 
     var id: String { rawValue }
 
     var category: AdjustmentCategory {
         switch self {
-        case .exposure, .contrast, .highlights, .shadows, .whites, .blacks,
+        case .exposure, .brilliance, .contrast, .brightness, .highlights, .shadows, .whites, .blacks,
              .curveShadows, .curveMidtones, .curveHighlights:
             return .light
         case .warmth, .tint, .vibrance, .saturation:
             return .color
         case .clarity, .dehaze, .fade, .grain, .vignette:
             return .effects
-        case .sharpness, .noiseReduction:
+        case .sharpness, .definition, .noiseReduction:
             return .detail
         }
     }
@@ -120,49 +122,55 @@ enum AdjustmentControl: String, CaseIterable, Identifiable, Sendable {
     var title: String {
         switch self {
         case .exposure: return "Phơi sáng"
-        case .contrast: return "Tương phản"
+        case .brilliance: return "Độ chói"
         case .highlights: return "Vùng sáng"
         case .shadows: return "Vùng tối"
+        case .contrast: return "Tương phản"
+        case .brightness: return "Độ sáng"
         case .whites: return "Điểm trắng"
         case .blacks: return "Điểm đen"
         case .curveShadows: return "Đường cong tối"
         case .curveMidtones: return "Đường cong giữa"
         case .curveHighlights: return "Đường cong sáng"
+        case .saturation: return "Độ bão hòa"
+        case .vibrance: return "Độ tươi"
         case .warmth: return "Độ ấm"
-        case .tint: return "Sắc thái"
-        case .vibrance: return "Độ rực màu"
-        case .saturation: return "Bão hòa"
+        case .tint: return "Tông màu"
         case .clarity: return "Độ rõ nét"
         case .dehaze: return "Khử sương mù"
         case .fade: return "Phai màu phim"
         case .grain: return "Hạt phim"
-        case .vignette: return "Tối góc"
-        case .sharpness: return "Độ nét"
-        case .noiseReduction: return "Giảm nhiễu"
+        case .vignette: return "Độ sáng viền"
+        case .sharpness: return "Độ sắc nét"
+        case .definition: return "Độ nét"
+        case .noiseReduction: return "Khử nhiễu"
         }
     }
 
     var symbolName: String {
         switch self {
         case .exposure: return "plusminus.circle"
-        case .contrast: return "circle.lefthalf.filled"
+        case .brilliance: return "sun.max.circle"
         case .highlights: return "sun.min"
         case .shadows: return "moon"
+        case .contrast: return "circle.lefthalf.filled"
+        case .brightness: return "sun.max"
         case .whites: return "circle.fill"
-        case .blacks: return "circle"
+        case .blacks: return "circle.bottomhalf.filled"
         case .curveShadows: return "point.bottomleft.forward.to.point.topright.scurvepath"
         case .curveMidtones: return "waveform.path"
         case .curveHighlights: return "sun.max.fill"
+        case .saturation: return "circle.hexagongrid"
+        case .vibrance: return "sparkles"
         case .warmth: return "thermometer.medium"
         case .tint: return "drop.halffull"
-        case .vibrance: return "sparkles"
-        case .saturation: return "circle.hexagongrid"
         case .clarity: return "diamond"
         case .dehaze: return "cloud.sun"
         case .fade: return "aqi.medium"
         case .grain: return "circle.dotted"
-        case .vignette: return "viewfinder"
+        case .vignette: return "circle.dashed"
         case .sharpness: return "triangle"
+        case .definition: return "viewfinder.circle"
         case .noiseReduction: return "waveform.badge.minus"
         }
     }
@@ -171,12 +179,12 @@ enum AdjustmentControl: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .exposure:
             return -2.0...2.0
-        case .contrast, .highlights, .shadows, .whites, .blacks,
+        case .brilliance, .contrast, .brightness, .highlights, .shadows, .whites, .blacks,
              .curveShadows, .curveMidtones, .curveHighlights,
              .warmth, .tint, .vibrance, .saturation,
-             .clarity, .dehaze:
+             .clarity, .dehaze, .vignette:
             return -1.0...1.0
-        case .fade, .grain, .vignette, .sharpness, .noiseReduction:
+        case .fade, .grain, .sharpness, .definition, .noiseReduction:
             return 0.0...1.0
         }
     }
@@ -184,6 +192,39 @@ enum AdjustmentControl: String, CaseIterable, Identifiable, Sendable {
     var defaultValue: Double {
         0.0
     }
+
+    /// 15 công cụ điều chỉnh cơ bản kiểu ứng dụng Ảnh mặc định trên iPhone.
+    static let basicControls: [AdjustmentControl] = [
+        .exposure,
+        .brilliance,
+        .highlights,
+        .shadows,
+        .contrast,
+        .brightness,
+        .blacks,
+        .saturation,
+        .vibrance,
+        .warmth,
+        .tint,
+        .sharpness,
+        .definition,
+        .noiseReduction,
+        .vignette
+    ]
+
+    static let advancedToneControls: [AdjustmentControl] = [
+        .whites,
+        .curveShadows,
+        .curveMidtones,
+        .curveHighlights
+    ]
+
+    static let advancedEffectControls: [AdjustmentControl] = [
+        .clarity,
+        .dehaze,
+        .fade,
+        .grain
+    ]
 
     static func controls(in category: AdjustmentCategory) -> [AdjustmentControl] {
         allCases.filter { $0.category == category }
@@ -387,7 +428,9 @@ struct CropTransform: Codable, Equatable, Hashable, Sendable {
 
 struct EditParameters: Codable, Equatable, Sendable {
     var exposure: Double = 0.0
+    var brilliance: Double = 0.0
     var contrast: Double = 0.0
+    var brightness: Double = 0.0
     var highlights: Double = 0.0
     var shadows: Double = 0.0
     var whites: Double = 0.0
@@ -408,6 +451,7 @@ struct EditParameters: Codable, Equatable, Sendable {
     var vignette: Double = 0.0
 
     var sharpness: Double = 0.0
+    var definition: Double = 0.0
     var noiseReduction: Double = 0.0
 
     var hslMix: HSLColorMix = .identity
@@ -418,7 +462,9 @@ struct EditParameters: Codable, Equatable, Sendable {
 
     init(
         exposure: Double = 0.0,
+        brilliance: Double = 0.0,
         contrast: Double = 0.0,
+        brightness: Double = 0.0,
         highlights: Double = 0.0,
         shadows: Double = 0.0,
         whites: Double = 0.0,
@@ -436,13 +482,16 @@ struct EditParameters: Codable, Equatable, Sendable {
         grain: Double = 0.0,
         vignette: Double = 0.0,
         sharpness: Double = 0.0,
+        definition: Double = 0.0,
         noiseReduction: Double = 0.0,
         hslMix: HSLColorMix = .identity,
         colorGrading: ColorGradingParameters = .identity,
         crop: CropTransform = .identity
     ) {
         self.exposure = exposure
+        self.brilliance = brilliance
         self.contrast = contrast
+        self.brightness = brightness
         self.highlights = highlights
         self.shadows = shadows
         self.whites = whites
@@ -460,6 +509,7 @@ struct EditParameters: Codable, Equatable, Sendable {
         self.grain = grain
         self.vignette = vignette
         self.sharpness = sharpness
+        self.definition = definition
         self.noiseReduction = noiseReduction
         self.hslMix = hslMix
         self.colorGrading = colorGrading
@@ -469,7 +519,9 @@ struct EditParameters: Codable, Equatable, Sendable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         exposure = try c.decodeIfPresent(Double.self, forKey: .exposure) ?? 0.0
+        brilliance = try c.decodeIfPresent(Double.self, forKey: .brilliance) ?? 0.0
         contrast = try c.decodeIfPresent(Double.self, forKey: .contrast) ?? 0.0
+        brightness = try c.decodeIfPresent(Double.self, forKey: .brightness) ?? 0.0
         highlights = try c.decodeIfPresent(Double.self, forKey: .highlights) ?? 0.0
         shadows = try c.decodeIfPresent(Double.self, forKey: .shadows) ?? 0.0
         whites = try c.decodeIfPresent(Double.self, forKey: .whites) ?? 0.0
@@ -487,6 +539,7 @@ struct EditParameters: Codable, Equatable, Sendable {
         grain = try c.decodeIfPresent(Double.self, forKey: .grain) ?? 0.0
         vignette = try c.decodeIfPresent(Double.self, forKey: .vignette) ?? 0.0
         sharpness = try c.decodeIfPresent(Double.self, forKey: .sharpness) ?? 0.0
+        definition = try c.decodeIfPresent(Double.self, forKey: .definition) ?? 0.0
         noiseReduction = try c.decodeIfPresent(Double.self, forKey: .noiseReduction) ?? 0.0
         hslMix = try c.decodeIfPresent(HSLColorMix.self, forKey: .hslMix) ?? .identity
         colorGrading = try c.decodeIfPresent(ColorGradingParameters.self, forKey: .colorGrading) ?? .identity
@@ -500,7 +553,9 @@ struct EditParameters: Codable, Equatable, Sendable {
     func value(for control: AdjustmentControl) -> Double {
         switch control {
         case .exposure: return exposure
+        case .brilliance: return brilliance
         case .contrast: return contrast
+        case .brightness: return brightness
         case .highlights: return highlights
         case .shadows: return shadows
         case .whites: return whites
@@ -518,6 +573,7 @@ struct EditParameters: Codable, Equatable, Sendable {
         case .grain: return grain
         case .vignette: return vignette
         case .sharpness: return sharpness
+        case .definition: return definition
         case .noiseReduction: return noiseReduction
         }
     }
@@ -527,7 +583,9 @@ struct EditParameters: Codable, Equatable, Sendable {
         let clamped = min(max(newValue, range.lowerBound), range.upperBound)
         switch control {
         case .exposure: exposure = clamped
+        case .brilliance: brilliance = clamped
         case .contrast: contrast = clamped
+        case .brightness: brightness = clamped
         case .highlights: highlights = clamped
         case .shadows: shadows = clamped
         case .whites: whites = clamped
@@ -545,6 +603,7 @@ struct EditParameters: Codable, Equatable, Sendable {
         case .grain: grain = clamped
         case .vignette: vignette = clamped
         case .sharpness: sharpness = clamped
+        case .definition: definition = clamped
         case .noiseReduction: noiseReduction = clamped
         }
     }
@@ -553,7 +612,9 @@ struct EditParameters: Codable, Equatable, Sendable {
         let t = min(max(amount, 0.0), 1.0)
         return EditParameters(
             exposure: exposure * t,
+            brilliance: brilliance * t,
             contrast: contrast * t,
+            brightness: brightness * t,
             highlights: highlights * t,
             shadows: shadows * t,
             whites: whites * t,
@@ -571,6 +632,7 @@ struct EditParameters: Codable, Equatable, Sendable {
             grain: grain * t,
             vignette: vignette * t,
             sharpness: sharpness * t,
+            definition: definition * t,
             noiseReduction: noiseReduction * t,
             hslMix: hslMix.interpolated(amount: t),
             colorGrading: colorGrading.interpolated(amount: t),

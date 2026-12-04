@@ -198,6 +198,43 @@ final class PhotoEditorEngineTests: XCTestCase {
         XCTAssertEqual(hist.blue.count, 64)
     }
 
+    func testBasicAdjustmentControlCountAndOrder() {
+        let basics = AdjustmentControl.basicControls
+        XCTAssertEqual(basics.count, 15)
+        XCTAssertEqual(basics.first, .exposure)
+        XCTAssertEqual(basics.last, .vignette)
+    }
+
+    func testBrightnessAndBrillianceAdjustPixelLuminance() throws {
+        let darkGray = makeSolidCIImage(red: 0.25, green: 0.25, blue: 0.25, width: 64, height: 64)
+        let baseCG = try XCTUnwrap(engine.renderCGImage(from: darkGray, parameters: .identity))
+        let basePixel = sampleRGBA(in: baseCG, x: 32, y: 32)
+
+        var brightParams = EditParameters()
+        brightParams.brightness = 0.6
+        let brightCG = try XCTUnwrap(engine.renderCGImage(from: darkGray, parameters: brightParams))
+        let brightPixel = sampleRGBA(in: brightCG, x: 32, y: 32)
+        XCTAssertGreaterThan(brightPixel.r, basePixel.r)
+
+        var brillianceParams = EditParameters()
+        brillianceParams.brilliance = 0.7
+        let brillianceCG = try XCTUnwrap(engine.renderCGImage(from: darkGray, parameters: brillianceParams))
+        let brilliancePixel = sampleRGBA(in: brillianceCG, x: 32, y: 32)
+        XCTAssertGreaterThan(brilliancePixel.r, basePixel.r)
+    }
+
+    func testDefinitionAndNegativeVignette() throws {
+        let base = makeSolidCIImage(red: 0.45, green: 0.45, blue: 0.45, width: 120, height: 120)
+        var params = EditParameters()
+        params.definition = 0.6
+        params.vignette = -0.8
+
+        let rendered = try XCTUnwrap(engine.renderCGImage(from: base, parameters: params))
+        let center = sampleRGBA(in: rendered, x: 60, y: 60)
+        let corner = sampleRGBA(in: rendered, x: 2, y: 2)
+        XCTAssertGreaterThan(corner.r, center.r)
+    }
+
     private func makeSolidCIImage(red: CGFloat, green: CGFloat, blue: CGFloat, width: Int, height: Int) -> CIImage {
         CIImage(color: CIColor(red: red, green: green, blue: blue, alpha: 1.0))
             .cropped(to: CGRect(x: 0, y: 0, width: width, height: height))
