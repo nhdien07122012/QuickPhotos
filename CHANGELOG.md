@@ -4,8 +4,8 @@ Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại
 
 ## [v1.2.0] - Build 4 - 2026-12-04
 
-- Commit: pending
-- GitHub Actions Run: pending
+- Commit: `0acf3478846b5052134bf411c2e200dccc84537b`
+- GitHub Actions Run: `#47262093361` (success)
 - Mục tiêu thay đổi tóm tắt: Thiết kế lại bố cục 4 tab chuẩn Apple Photos iOS 26 (`Điều chỉnh`, `Bộ lọc`, `Nâng cao`, `Cắt xén`): tách riêng khu vực `Preset tự lưu` bên dưới `Bộ lọc có sẵn`, làm mới tab `Điều chỉnh` với vòng tròn cuộn ngang + thước chia vạch gồm 15 công cụ cơ bản giống iPhone mặc định, và gom màu sắc/sắc độ/hiệu ứng chuyên sâu vào tab `Nâng cao`.
 - Chi tiết kỹ thuật các file đã chỉnh sửa:
   - `Sources/Models/EditParameters.swift`, `Sources/Engine/PhotoEditorEngine.swift`: Cập nhật `EditorTab` thành 4 tab (`Điều chỉnh`, `Bộ lọc`, `Nâng cao`, `Cắt xén`), bổ sung `brilliance` (`Độ chói`), `brightness` (`Độ sáng`), `definition` (`Độ nét`), hỗ trợ `vignette` 2 chiều (`Độ sáng viền`), và khai báo `basicControls` (15 công cụ).
@@ -17,7 +17,7 @@ Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại
 - Lệnh hoàn tác mẫu:
 
 ```bash
-git revert <commit_sha> --no-edit
+git revert 0acf3478846b5052134bf411c2e200dccc84537b --no-edit
 ```
 
 ## [v1.1.0] - Build 3 - 2026-12-03
