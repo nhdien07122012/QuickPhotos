@@ -157,7 +157,7 @@ extension View {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .strokeBorder(
                         LinearGradient(
-                            colors: [.white.opacity(0.32), .white.opacity(0.08)],
+                            colors: [Color.primary.opacity(0.14), Color.primary.opacity(0.05)],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ),
@@ -183,7 +183,7 @@ extension View {
                 Capsule()
                     .strokeBorder(
                         LinearGradient(
-                            colors: [.white.opacity(0.34), .white.opacity(0.08)],
+                            colors: [Color.primary.opacity(0.16), Color.primary.opacity(0.05)],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ),
@@ -209,7 +209,7 @@ extension View {
                 Circle()
                     .strokeBorder(
                         LinearGradient(
-                            colors: [.white.opacity(0.34), .white.opacity(0.08)],
+                            colors: [Color.primary.opacity(0.16), Color.primary.opacity(0.05)],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ),

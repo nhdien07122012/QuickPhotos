@@ -57,20 +57,13 @@ struct AdjustmentSliderRow: View {
                 in: control.range,
                 onEditingChanged: onEditingChanged
             )
-            .tint(isModified ? Color.accentColor : Color(white: 0.48))
+            .tint(isModified ? Color.accentColor : Color.secondary)
             .onTapGesture(count: 2) {
                 onReset()
             }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color(white: 0.12).opacity(0.92))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.8)
-                }
-        )
+        .background(AppTheme.cardSurface(cornerRadius: 14))
     }
 }

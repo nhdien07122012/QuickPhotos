@@ -13,7 +13,7 @@ struct ZoomableImageCanvas: View {
     var body: some View {
         GeometryReader { geometry in
             ZStack {
-                Color(white: 0.04)
+                AppTheme.canvasBackground
 
                 if let image {
                     Image(uiImage: image)
@@ -66,7 +66,7 @@ struct ZoomableImageCanvas: View {
                         HStack {
                             Label("Ảnh gốc", systemImage: "eye")
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(.primary)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 6)
                                 .liquidGlassCapsule()

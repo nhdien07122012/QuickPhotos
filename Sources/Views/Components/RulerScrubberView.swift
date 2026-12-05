@@ -43,14 +43,14 @@ struct RulerScrubberView: View {
                         line.move(to: CGPoint(x: x, y: centerY - tickHeight * 0.5))
                         line.addLine(to: CGPoint(x: x, y: centerY + tickHeight * 0.5))
 
-                        let color: Color = isZero ? Color.accentColor.opacity(alpha + 0.15) : Color.white.opacity(alpha)
+                        let color: Color = isZero ? Color.accentColor.opacity(alpha + 0.15) : Color.primary.opacity(alpha)
                         context.stroke(line, with: .color(color), lineWidth: tickWidth)
                     }
                 }
 
                 // Kim chỉ định vị trí trung tâm cố định
                 Capsule()
-                    .fill(abs(value) > 0.005 ? Color.accentColor : Color.white)
+                    .fill(abs(value) > 0.005 ? Color.accentColor : Color.primary)
                     .frame(width: 2.2, height: 28)
             }
             .contentShape(Rectangle())

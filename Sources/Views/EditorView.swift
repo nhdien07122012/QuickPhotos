@@ -21,17 +21,10 @@ struct EditorView: View {
                             if viewModel.hasImage {
                                 editorContent(for: tab)
                             } else {
-                                emptyStateView
+                                emptyStateView(for: tab)
                             }
                         }
-                        .background(
-                            LinearGradient(
-                                colors: [Color(white: 0.04), Color(red: 0.05, green: 0.07, blue: 0.11)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                            .ignoresSafeArea()
-                        )
+                        .background(AppTheme.screenBackground.ignoresSafeArea())
                         .navigationTitle(viewModel.hasImage ? tab.headerTitle : "QuickPhotos")
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar {
@@ -181,7 +174,7 @@ struct EditorView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .overlay {
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.8)
+                            .strokeBorder(AppTheme.cardBorder, lineWidth: 0.8)
                     }
 
                     if viewModel.showHistogram, let histogram = viewModel.histogramData {
@@ -254,7 +247,7 @@ struct EditorView: View {
 
         return Text(labelText)
             .font(.caption.weight(.semibold).monospacedDigit())
-            .foregroundStyle(.white)
+            .foregroundStyle(.primary)
             .padding(.horizontal, 12)
             .padding(.vertical, 5)
             .liquidGlassCapsule()
@@ -392,23 +385,24 @@ struct EditorView: View {
         }
     }
 
-    private var emptyStateView: some View {
+    private func emptyStateView(for tab: EditorTab) -> some View {
         VStack(spacing: 20) {
             Spacer()
 
             VStack(spacing: 16) {
-                Image(systemName: "camera.aperture")
-                    .font(.system(size: 46, weight: .light))
+                Image(systemName: tab.symbolName)
+                    .font(.system(size: 38, weight: .medium))
                     .foregroundStyle(Color.accentColor)
-                    .padding(20)
-                    .liquidGlassCircle(tint: Color.accentColor)
+                    .frame(width: 82, height: 82)
+                    .liquidGlassCircle()
 
-                VStack(spacing: 6) {
-                    Text("Chỉnh ảnh chuyên sâu trên iPhone")
+                VStack(spacing: 8) {
+                    Text(emptyTitle(for: tab))
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(.primary)
+                        .multilineTextAlignment(.center)
 
-                    Text("Điều chỉnh nhanh kiểu iPhone, bộ lọc & preset tự lưu, công cụ nâng cao HSL/đường cong và cắt xén trên nền Liquid Glass.")
+                    Text(emptySubtitle(for: tab))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -422,15 +416,9 @@ struct EditorView: View {
                 }
                 .liquidGlassButton(prominent: true, tint: Color.accentColor)
             }
+            .frame(maxWidth: .infinity)
             .padding(24)
-            .background(
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(Color(white: 0.11).opacity(0.92))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 24, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.8)
-                    }
-            )
+            .background(AppTheme.cardSurface(cornerRadius: 24))
             .padding(.horizontal, 20)
 
             Spacer()
@@ -441,6 +429,32 @@ struct EditorView: View {
                 .padding(.bottom, 12)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func emptyTitle(for tab: EditorTab) -> String {
+        switch tab {
+        case .adjust:
+            return "Điều chỉnh ảnh nhanh"
+        case .filters:
+            return "Bộ lọc & Preset tự lưu"
+        case .advanced:
+            return "Chỉnh màu & Hiệu ứng nâng cao"
+        case .crop:
+            return "Cắt xén & Cân bằng ảnh"
+        }
+    }
+
+    private func emptySubtitle(for tab: EditorTab) -> String {
+        switch tab {
+        case .adjust:
+            return "Chọn một bức ảnh để tinh chỉnh 15 thông số ánh sáng, màu sắc và độ nét theo phong cách iPhone."
+        case .filters:
+            return "Áp dụng nhanh các bộ lọc màu có sẵn hoặc lưu lại công thức chỉnh ảnh riêng của bạn."
+        case .advanced:
+            return "Can thiệp sâu vào đường cong sắc độ, trộn màu 6 dải HSL, phân màu và hiệu ứng phim."
+        case .crop:
+            return "Thay đổi tỷ lệ khung hình, xoay, lật và căn thẳng đường chân trời chính xác."
+        }
     }
 
     private func bannerView(_ banner: StatusBanner) -> some View {
@@ -513,6 +527,7 @@ struct EditorView: View {
                 }
                 Section("Giao diện & Bộ máy xử lý") {
                     LabeledContent("Thiết kế giao diện", value: "Liquid Glass (iOS 26+)")
+                    LabeledContent("Chế độ hiển thị", value: "Tự động theo hệ thống (Sáng / Tối)")
                     LabeledContent("Bộ biểu tượng", value: "Sáng / Tối / Clear-Tinted")
                     LabeledContent("Bộ máy ảnh", value: "Core Image + Metal + 3D LUT")
                     LabeledContent("Hỗ trợ định dạng", value: "HEIC, JPEG")

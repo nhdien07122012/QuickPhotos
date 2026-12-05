@@ -38,7 +38,7 @@ struct ColorMixerPanelView: View {
                                     .overlay {
                                         if isSelected {
                                             Circle()
-                                                .stroke(Color.white, lineWidth: 2)
+                                                .stroke(Color.primary, lineWidth: 2)
                                                 .padding(-3)
                                         }
                                     }
@@ -51,7 +51,7 @@ struct ColorMixerPanelView: View {
                             .background {
                                 if isSelected {
                                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .fill(Color.white.opacity(0.10))
+                                        .fill(Color.primary.opacity(0.10))
                                 }
                             }
                         }
@@ -85,14 +85,7 @@ struct ColorMixerPanelView: View {
                 }
             }
             .padding(12)
-            .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color(white: 0.12).opacity(0.92))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.8)
-                    }
-            )
+            .background(AppTheme.cardSurface(cornerRadius: 16))
 
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
@@ -149,14 +142,7 @@ struct ColorMixerPanelView: View {
                 }
             }
             .padding(12)
-            .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color(white: 0.12).opacity(0.92))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.8)
-                    }
-            )
+            .background(AppTheme.cardSurface(cornerRadius: 16))
         }
     }
 

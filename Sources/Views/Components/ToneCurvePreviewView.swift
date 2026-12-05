@@ -19,7 +19,7 @@ struct ToneCurvePreviewView: View {
             }
 
             Canvas { context, size in
-                let gridColor = Color.white.opacity(0.10)
+                let gridColor = Color.primary.opacity(0.12)
                 for i in 1...3 {
                     let frac = CGFloat(i) / 4.0
                     var vLine = Path()
@@ -36,7 +36,7 @@ struct ToneCurvePreviewView: View {
                 var diag = Path()
                 diag.move(to: CGPoint(x: 0, y: size.height))
                 diag.addLine(to: CGPoint(x: size.width, y: 0))
-                context.stroke(diag, with: .color(Color.white.opacity(0.18)), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                context.stroke(diag, with: .color(Color.primary.opacity(0.20)), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
 
                 let pts = curvePoints(in: size)
                 var curvePath = Path()
@@ -55,22 +55,15 @@ struct ToneCurvePreviewView: View {
 
                 for pt in pts {
                     let dot = Path(ellipseIn: CGRect(x: pt.x - 3.5, y: pt.y - 3.5, width: 7, height: 7))
-                    context.fill(dot, with: .color(.white))
+                    context.fill(dot, with: .color(Color.primary))
                 }
             }
             .frame(height: 82)
-            .background(Color.black.opacity(0.28))
+            .background(AppTheme.curvePlotBackground)
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .padding(12)
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color(white: 0.12).opacity(0.92))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.8)
-                }
-        )
+        .background(AppTheme.cardSurface(cornerRadius: 16))
     }
 
     private func curvePoints(in size: CGSize) -> [CGPoint] {

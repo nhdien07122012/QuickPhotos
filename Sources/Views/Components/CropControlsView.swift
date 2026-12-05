@@ -34,7 +34,7 @@ struct CropControlsView: View {
                             } label: {
                                 Text(ratio.title)
                                     .font(.caption.weight(.semibold))
-                                    .foregroundStyle(isSelected ? Color.white : Color.secondary)
+                                    .foregroundStyle(isSelected ? Color.primary : Color.secondary)
                                     .padding(.horizontal, 14)
                                     .padding(.vertical, 8)
                             }
@@ -71,14 +71,7 @@ struct CropControlsView: View {
                 }
             }
             .padding(12)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color(white: 0.12).opacity(0.92))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.8)
-                    }
-            )
+            .background(AppTheme.cardSurface(cornerRadius: 14))
 
             LiquidGlassGroup(spacing: 10) {
                 HStack(spacing: 10) {

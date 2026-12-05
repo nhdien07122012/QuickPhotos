@@ -2,6 +2,22 @@
 
 Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại đây theo quy tắc bắt buộc trong `AGENTS.md`.
 
+## [v1.2.0] - Build 5 - 2026-12-05
+
+- Commit: pending
+- GitHub Actions Run: pending
+- Mục tiêu thay đổi tóm tắt: Khắc phục lỗi màn hình bắt đầu ở các tab chức năng (sửa lỗi vòng tròn xanh đặc che mất biểu tượng, căn giữa tiêu đề và hiển thị ngữ cảnh riêng cho từng tab) và bật chế độ Sáng / Tối (Light Mode / Dark Mode) tự động theo hệ thống iPhone.
+- Chi tiết kỹ thuật các file đã chỉnh sửa:
+  - `Sources/App/QuickPhotosApp.swift`, `Sources/Theme/AppTheme.swift`, `Sources/Theme/LiquidGlassStyle.swift`: Gỡ bỏ khóa `.preferredColorScheme(.dark)`, bổ sung hệ màu ngữ nghĩa `AppTheme` dùng `systemGroupedBackground`, `secondarySystemGroupedBackground`, `secondarySystemFill`, `Color.primary` để giao diện tự động thích ứng mượt giữa Sáng và Tối.
+  - `Sources/Views/EditorView.swift`: Sửa lỗi vòng tròn xanh che mất biểu tượng (dùng `.liquidGlassCircle()` không phủ tint trùng màu icon), căn giữa toàn bộ tiêu đề/mô tả và tách nội dung màn hình bắt đầu rõ ràng theo 4 tab (`Điều chỉnh`, `Bộ lọc`, `Nâng cao`, `Cắt xén`).
+  - `Sources/Views/Components/*`: Đồng bộ màu sắc thích ứng Sáng/Tối cho `BasicAdjustmentDialView`, `RulerScrubberView`, `ZoomableImageCanvas`, `AdjustmentSliderRow`, `ToneCurvePreviewView`, `ColorMixerPanelView`, `PresetStripView` và `CropControlsView`.
+  - `Sources/App/AppVersion.swift`, `project.yml`: Giữ nguyên UI tag `v1.2` (`1.2.0`) và tăng `BUILD_NUMBER` lên Build 5.
+- Lệnh hoàn tác mẫu:
+
+```bash
+git revert <commit_sha> --no-edit
+```
+
 ## [v1.2.0] - Build 4 - 2026-12-04
 
 - Commit: `0acf3478846b5052134bf411c2e200dccc84537b`

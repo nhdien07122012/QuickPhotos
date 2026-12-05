@@ -55,14 +55,14 @@ struct BasicAdjustmentDialView: View {
             VStack(spacing: 5) {
                 ZStack {
                     Circle()
-                        .fill(Color(white: 0.16))
+                        .fill(AppTheme.dialFill)
                         .frame(width: 50, height: 50)
                     Circle()
-                        .strokeBorder(Color.white.opacity(0.22), lineWidth: 1.2)
+                        .strokeBorder(AppTheme.dialBorder, lineWidth: 1.2)
                         .frame(width: 50, height: 50)
                     Image(systemName: "wand.and.stars")
                         .font(.system(size: 18, weight: .medium))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                 }
                 Text("Tự động")
                     .font(.system(size: 10, weight: .medium))
@@ -83,12 +83,12 @@ struct BasicAdjustmentDialView: View {
         return VStack(spacing: 5) {
             ZStack {
                 Circle()
-                    .fill(isSelected ? Color(white: 0.22) : Color(white: 0.13))
+                    .fill(isSelected ? AppTheme.dialSelectedFill : AppTheme.dialFill)
                     .frame(width: 50, height: 50)
 
                 Circle()
                     .strokeBorder(
-                        isSelected ? Color.white.opacity(0.85) : Color.white.opacity(0.20),
+                        isSelected ? AppTheme.dialSelectedBorder : AppTheme.dialBorder,
                         lineWidth: isSelected ? 1.8 : 1.0
                     )
                     .frame(width: 50, height: 50)
@@ -107,17 +107,17 @@ struct BasicAdjustmentDialView: View {
                 if isModified && isSelected {
                     Text(formattedValue(val))
                         .font(.system(size: 12, weight: .bold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                 } else {
                     Image(systemName: control.symbolName)
                         .font(.system(size: 18, weight: .medium))
-                        .foregroundStyle(isSelected ? Color.white : (isModified ? Color.accentColor : Color.white.opacity(0.82)))
+                        .foregroundStyle(isSelected ? Color.primary : (isModified ? Color.accentColor : Color.primary.opacity(0.82)))
                 }
             }
 
             Text(control.title)
                 .font(.system(size: 10, weight: isSelected ? .semibold : .regular))
-                .foregroundStyle(isSelected ? Color.white : Color.secondary)
+                .foregroundStyle(isSelected ? Color.primary : Color.secondary)
                 .lineLimit(1)
                 .frame(width: 60)
         }
