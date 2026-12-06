@@ -48,7 +48,7 @@ final class PhotoEditorEngine: @unchecked Sendable {
         return filter.outputImage ?? ciImage
     }
 
-    func apply(_ parameters: EditParameters, to inputImage: CIImage) -> CIImage {
+    func apply(_ parameters: EditParameters, to inputImage: CIImage, subjectMask: CIImage? = nil) -> CIImage {
         var current = applyCropTransform(parameters.crop, to: inputImage)
         let targetExtent = current.extent
 
@@ -245,7 +245,98 @@ final class PhotoEditorEngine: @unchecked Sendable {
             current = grained
         }
 
-        return current.cropped(to: targetExtent)
+        current = current.cropped(to: targetExtent)
+
+        if parameters.background.isActive, let subjectMask {
+            current = applyBackground(
+                parameters.background,
+                to: current,
+                rawMask: subjectMask,
+                crop: parameters.crop
+            )
+        }
+
+        return current
+    }
+
+    func applyBackground(
+        _ bg: BackgroundEditParameters,
+        to editedImage: CIImage,
+        rawMask: CIImage,
+        crop: CropTransform
+    ) -> CIImage {
+        let targetExtent = editedImage.extent
+        guard bg.isActive, !targetExtent.isEmpty else {
+            return editedImage
+        }
+
+        var mask = applyCropTransform(crop, to: rawMask)
+        if !mask.extent.isEmpty && mask.extent.size != targetExtent.size {
+            let sx = targetExtent.width / mask.extent.width
+            let sy = targetExtent.height / mask.extent.height
+            mask = mask.transformed(
+                by: CGAffineTransform(scaleX: sx, y: sy)
+            )
+        }
+        mask = normalizeOrigin(of: mask).cropped(to: targetExtent)
+
+        let longestSide = max(targetExtent.width, targetExtent.height)
+        let resolutionScale = max(longestSide / 1400.0, 0.25)
+
+        if bg.edgeFeather > 0.001 {
+            let feather = CIFilter.gaussianBlur()
+            feather.inputImage = mask.clampedToExtent()
+            feather.radius = Float(bg.edgeFeather * 6.0 * resolutionScale)
+            if let softened = feather.outputImage {
+                mask = softened.cropped(to: targetExtent)
+            }
+        }
+
+        let backgroundImage: CIImage
+        switch bg.mode {
+        case .original:
+            return editedImage
+
+        case .blur:
+            var bgCurrent = editedImage
+            if abs(bg.backgroundExposure) > 0.001 {
+                let exposure = CIFilter.exposureAdjust()
+                exposure.inputImage = bgCurrent
+                exposure.ev = Float(bg.backgroundExposure)
+                if let output = exposure.outputImage {
+                    bgCurrent = output
+                }
+            }
+            if abs(bg.backgroundSaturation) > 0.001 {
+                let colorControls = CIFilter.colorControls()
+                colorControls.inputImage = bgCurrent
+                colorControls.saturation = Float(max(0.0, 1.0 + bg.backgroundSaturation))
+                if let output = colorControls.outputImage {
+                    bgCurrent = output
+                }
+            }
+            if bg.blurRadius > 0.001 {
+                let blur = CIFilter.gaussianBlur()
+                blur.inputImage = bgCurrent.clampedToExtent()
+                blur.radius = Float(bg.blurRadius * 36.0 * resolutionScale)
+                if let blurred = blur.outputImage {
+                    bgCurrent = blurred.cropped(to: targetExtent)
+                }
+            }
+            backgroundImage = bgCurrent
+
+        case .transparent:
+            backgroundImage = CIImage(color: .clear).cropped(to: targetExtent)
+
+        case .solidColor:
+            backgroundImage = CIImage(color: bg.solidColor.ciColor).cropped(to: targetExtent)
+        }
+
+        let blend = CIFilter.blendWithMask()
+        blend.inputImage = editedImage
+        blend.backgroundImage = backgroundImage
+        blend.maskImage = mask
+        return blend.outputImage?.cropped(to: targetExtent) ?? editedImage
     }
 
     func applyCropTransform(_ crop: CropTransform, to inputImage: CIImage) -> CIImage {
@@ -315,8 +406,8 @@ final class PhotoEditorEngine: @unchecked Sendable {
         return image
     }
 
-    func renderCGImage(from ciImage: CIImage, parameters: EditParameters) -> CGImage? {
-        let processed = apply(parameters, to: ciImage)
+    func renderCGImage(from ciImage: CIImage, parameters: EditParameters, subjectMask: CIImage? = nil) -> CGImage? {
+        let processed = apply(parameters, to: ciImage, subjectMask: subjectMask)
         let extent = processed.extent
         guard !extent.isEmpty else {
             return nil
@@ -324,8 +415,8 @@ final class PhotoEditorEngine: @unchecked Sendable {
         return context.createCGImage(processed, from: extent, format: .RGBA8, colorSpace: srgbColorSpace)
     }
 
-    func renderUIImage(from ciImage: CIImage, parameters: EditParameters) -> UIImage? {
-        guard let cgImage = renderCGImage(from: ciImage, parameters: parameters) else {
+    func renderUIImage(from ciImage: CIImage, parameters: EditParameters, subjectMask: CIImage? = nil) -> UIImage? {
+        guard let cgImage = renderCGImage(from: ciImage, parameters: parameters, subjectMask: subjectMask) else {
             return nil
         }
         return UIImage(cgImage: cgImage)
@@ -388,10 +479,11 @@ final class PhotoEditorEngine: @unchecked Sendable {
         parameters: EditParameters,
         originalMetadata: [CFString: Any]?,
         format: ExportFormat = .heic,
-        quality: Double = 0.92
+        quality: Double = 0.92,
+        subjectMask: CIImage? = nil
     ) -> (data: Data, actualFormat: ExportFormat)? {
         autoreleasepool {
-            guard let cgImage = renderCGImage(from: ciImage, parameters: parameters) else {
+            guard let cgImage = renderCGImage(from: ciImage, parameters: parameters, subjectMask: subjectMask) else {
                 return nil
             }
             return MetadataPreserver.encodeImage(

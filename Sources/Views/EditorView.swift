@@ -58,10 +58,25 @@ struct EditorView: View {
             savePresetSheet
         }
         .confirmationDialog("Tùy chọn xuất ảnh", isPresented: $showExportOptions, titleVisibility: .visible) {
-            ForEach(ExportFormat.allCases) { format in
-                Button(format.title) {
-                    viewModel.exportFormat = format
+            if viewModel.parameters.background.mode == .transparent {
+                Button("PNG (Giữ nền trong suốt — khuyên dùng)") {
+                    viewModel.exportFormat = .png
                     viewModel.saveEditedPhoto()
+                }
+                Button(ExportFormat.heic.title) {
+                    viewModel.exportFormat = .heic
+                    viewModel.saveEditedPhoto()
+                }
+                Button(ExportFormat.jpeg.title) {
+                    viewModel.exportFormat = .jpeg
+                    viewModel.saveEditedPhoto()
+                }
+            } else {
+                ForEach(ExportFormat.allCases) { format in
+                    Button(format.title) {
+                        viewModel.exportFormat = format
+                        viewModel.saveEditedPhoto()
+                    }
                 }
             }
             Button("Hủy", role: .cancel) {}
@@ -169,6 +184,7 @@ struct EditorView: View {
                     ZoomableImageCanvas(
                         image: viewModel.displayedUIImage,
                         isLoading: viewModel.isLoadingPhoto,
+                        showTransparencyGrid: viewModel.parameters.background.mode == .transparent && !viewModel.isComparingOriginal,
                         isComparingOriginal: $viewModel.isComparingOriginal
                     )
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -326,6 +342,29 @@ struct EditorView: View {
                 }
             }
 
+        case .background:
+            BackgroundPanelView(
+                background: viewModel.parameters.background,
+                isGeneratingMask: viewModel.isGeneratingMask,
+                errorMessage: viewModel.maskErrorMessage,
+                onSelectMode: { mode in
+                    viewModel.setBackgroundMode(mode)
+                },
+                onEditingChanged: { editing in
+                    if editing {
+                        viewModel.beginSliderEditing()
+                    } else {
+                        viewModel.endSliderEditing()
+                    }
+                },
+                onUpdate: { updater in
+                    viewModel.updateBackground(updater)
+                },
+                onReset: {
+                    viewModel.resetBackground()
+                }
+            )
+
         case .crop:
             CropControlsView(
                 crop: viewModel.parameters.crop,
@@ -439,6 +478,8 @@ struct EditorView: View {
             return "Bộ lọc & Preset tự lưu"
         case .advanced:
             return "Chỉnh màu & Hiệu ứng nâng cao"
+        case .background:
+            return "Tách nền & Xóa phông"
         case .crop:
             return "Cắt xén & Cân bằng ảnh"
         }
@@ -452,6 +493,8 @@ struct EditorView: View {
             return "Áp dụng nhanh các bộ lọc màu có sẵn hoặc lưu lại công thức chỉnh ảnh riêng của bạn."
         case .advanced:
             return "Can thiệp sâu vào đường cong sắc độ, trộn màu 6 dải HSL, phân màu và hiệu ứng phim."
+        case .background:
+            return "Tự động tách chủ thể để làm mờ hậu cảnh, xóa nền trong suốt xuất PNG hoặc thay phông màu mới."
         case .crop:
             return "Thay đổi tỷ lệ khung hình, xoay, lật và căn thẳng đường chân trời chính xác."
         }
@@ -530,7 +573,8 @@ struct EditorView: View {
                     LabeledContent("Chế độ hiển thị", value: "Tự động theo hệ thống (Sáng / Tối)")
                     LabeledContent("Bộ biểu tượng", value: "Sáng / Tối / Clear-Tinted")
                     LabeledContent("Bộ máy ảnh", value: "Core Image + Metal + 3D LUT")
-                    LabeledContent("Hỗ trợ định dạng", value: "HEIC, JPEG")
+                    LabeledContent("Tách chủ thể", value: "Apple Vision (Ngoại tuyến)")
+                    LabeledContent("Hỗ trợ định dạng", value: "HEIC, JPEG, PNG")
                 }
             }
             .navigationTitle("Phiên bản")

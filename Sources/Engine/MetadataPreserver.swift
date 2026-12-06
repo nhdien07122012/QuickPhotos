@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 enum ExportFormat: String, CaseIterable, Identifiable, Sendable {
     case heic
     case jpeg
+    case png
 
     var id: String { rawValue }
 
@@ -15,6 +16,8 @@ enum ExportFormat: String, CaseIterable, Identifiable, Sendable {
             return "HEIC (Tiết kiệm dung lượng)"
         case .jpeg:
             return "JPEG (Tương thích cao)"
+        case .png:
+            return "PNG (Giữ nền trong suốt)"
         }
     }
 
@@ -24,6 +27,8 @@ enum ExportFormat: String, CaseIterable, Identifiable, Sendable {
             return "heic"
         case .jpeg:
             return "jpg"
+        case .png:
+            return "png"
         }
     }
 
@@ -33,6 +38,8 @@ enum ExportFormat: String, CaseIterable, Identifiable, Sendable {
             return UTType.heic.identifier as CFString
         case .jpeg:
             return UTType.jpeg.identifier as CFString
+        case .png:
+            return UTType.png.identifier as CFString
         }
     }
 }
@@ -66,7 +73,9 @@ enum MetadataPreserver {
     ) -> (data: Data, actualFormat: ExportFormat)? {
         let clampedQuality = min(max(quality, 0.1), 1.0)
         var properties = sanitizedMetadata(from: metadata)
-        properties[kCGImageDestinationLossyCompressionQuality] = clampedQuality
+        if format != .png {
+            properties[kCGImageDestinationLossyCompressionQuality] = clampedQuality
+        }
 
         if let encoded = writeDestination(cgImage: cgImage, utType: format.utType, properties: properties) {
             return (encoded, format)

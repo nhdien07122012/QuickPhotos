@@ -3,6 +3,7 @@ import SwiftUI
 struct ZoomableImageCanvas: View {
     let image: UIImage?
     let isLoading: Bool
+    var showTransparencyGrid: Bool = false
     @Binding var isComparingOriginal: Bool
 
     @State private var scale: CGFloat = 1.0
@@ -14,6 +15,10 @@ struct ZoomableImageCanvas: View {
         GeometryReader { geometry in
             ZStack {
                 AppTheme.canvasBackground
+
+                if showTransparencyGrid && image != nil {
+                    TransparencyCheckerboardView()
+                }
 
                 if let image {
                     Image(uiImage: image)
@@ -92,5 +97,28 @@ struct ZoomableImageCanvas: View {
         lastScale = 1.0
         offset = .zero
         lastOffset = .zero
+    }
+}
+
+private struct TransparencyCheckerboardView: View {
+    var body: some View {
+        Canvas { context, size in
+            let cellSize: CGFloat = 14
+            let rows = Int(ceil(size.height / cellSize))
+            let cols = Int(ceil(size.width / cellSize))
+            let altColor = Color.primary.opacity(0.08)
+
+            for r in 0..<rows {
+                for c in 0..<cols where (r + c).isMultiple(of: 2) {
+                    let rect = CGRect(
+                        x: CGFloat(c) * cellSize,
+                        y: CGFloat(r) * cellSize,
+                        width: cellSize,
+                        height: cellSize
+                    )
+                    context.fill(Path(rect), with: .color(altColor))
+                }
+            }
+        }
     }
 }

@@ -2,9 +2,9 @@
 import Foundation
 
 enum AppVersion {
-    static let appVersion: String = "1.2.0"
-    static let uiVersion: String = "v1.2"
-    static let buildNumber: Int = 5
+    static let appVersion: String = "1.3.0"
+    static let uiVersion: String = "v1.3"
+    static let buildNumber: Int = 6
     static let fullVersion: String = "v\(appVersion) (Build \(buildNumber))"
-    static let buildDate: String = "2026-12-05T09:21:45.249Z"
+    static let buildDate: String = "2026-12-06T06:31:22.900Z"
 }

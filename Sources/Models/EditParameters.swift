@@ -5,6 +5,7 @@ enum EditorTab: String, CaseIterable, Identifiable, Sendable {
     case adjust
     case filters
     case advanced
+    case background
     case crop
 
     var id: String { rawValue }
@@ -17,6 +18,8 @@ enum EditorTab: String, CaseIterable, Identifiable, Sendable {
             return "Bộ lọc"
         case .advanced:
             return "Nâng cao"
+        case .background:
+            return "Nền ảnh"
         case .crop:
             return "Cắt xén"
         }
@@ -34,6 +37,8 @@ enum EditorTab: String, CaseIterable, Identifiable, Sendable {
             return "camera.filters"
         case .advanced:
             return "swatchpalette"
+        case .background:
+            return "person.and.background.dotted"
         case .crop:
             return "crop.rotate"
         }
@@ -426,6 +431,109 @@ struct CropTransform: Codable, Equatable, Hashable, Sendable {
     }
 }
 
+enum BackgroundMode: String, CaseIterable, Identifiable, Codable, Sendable {
+    case original
+    case blur
+    case transparent
+    case solidColor
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .original: return "Gốc"
+        case .blur: return "Xóa phông"
+        case .transparent: return "Xóa nền"
+        case .solidColor: return "Nền màu"
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .original: return "photo"
+        case .blur: return "aqi.medium"
+        case .transparent: return "checkerboard.rectangle"
+        case .solidColor: return "paintpalette.fill"
+        }
+    }
+}
+
+struct RGBAColor: Codable, Equatable, Hashable, Sendable {
+    var red: Double
+    var green: Double
+    var blue: Double
+    var alpha: Double = 1.0
+
+    init(red: Double, green: Double, blue: Double, alpha: Double = 1.0) {
+        self.red = min(max(red, 0.0), 1.0)
+        self.green = min(max(green, 0.0), 1.0)
+        self.blue = min(max(blue, 0.0), 1.0)
+        self.alpha = min(max(alpha, 0.0), 1.0)
+    }
+
+    init(color: Color) {
+        let uiColor = UIColor(color)
+        var r: CGFloat = 1
+        var g: CGFloat = 1
+        var b: CGFloat = 1
+        var a: CGFloat = 1
+        if uiColor.getRed(&r, green: &g, blue: &b, alpha: &a) {
+            self.red = Double(r)
+            self.green = Double(g)
+            self.blue = Double(b)
+            self.alpha = Double(a)
+        } else {
+            self.red = 1
+            self.green = 1
+            self.blue = 1
+            self.alpha = 1
+        }
+    }
+
+    var ciColor: CIColor {
+        CIColor(red: red, green: green, blue: blue, alpha: alpha)
+    }
+
+    var swiftUIColor: Color {
+        Color(red: red, green: green, blue: blue, opacity: alpha)
+    }
+
+    static let studioWhite = RGBAColor(red: 0.98, green: 0.98, blue: 0.99)
+    static let studioBlack = RGBAColor(red: 0.07, green: 0.07, blue: 0.09)
+    static let studioGray = RGBAColor(red: 0.52, green: 0.54, blue: 0.58)
+    static let studioBlue = RGBAColor(red: 0.11, green: 0.36, blue: 0.68)
+    static let warmCream = RGBAColor(red: 0.95, green: 0.91, blue: 0.84)
+    static let sageGreen = RGBAColor(red: 0.42, green: 0.56, blue: 0.48)
+
+    static let presets: [(name: String, color: RGBAColor)] = [
+        ("Trắng", .studioWhite),
+        ("Đen", .studioBlack),
+        ("Xám", .studioGray),
+        ("Xanh", .studioBlue),
+        ("Kem", .warmCream),
+        ("Rêu", .sageGreen)
+    ]
+}
+
+struct BackgroundEditParameters: Codable, Equatable, Hashable, Sendable {
+    var mode: BackgroundMode = .original
+    var blurRadius: Double = 0.55
+    var backgroundExposure: Double = -0.25
+    var backgroundSaturation: Double = 0.0
+    var edgeFeather: Double = 0.20
+    var solidColor: RGBAColor = .studioWhite
+
+    static let identity = BackgroundEditParameters()
+
+    var isIdentity: Bool {
+        mode == .original
+    }
+
+    var isActive: Bool {
+        mode != .original
+    }
+}
+
 struct EditParameters: Codable, Equatable, Sendable {
     var exposure: Double = 0.0
     var brilliance: Double = 0.0
@@ -457,6 +565,7 @@ struct EditParameters: Codable, Equatable, Sendable {
     var hslMix: HSLColorMix = .identity
     var colorGrading: ColorGradingParameters = .identity
     var crop: CropTransform = .identity
+    var background: BackgroundEditParameters = .identity
 
     static let identity = EditParameters()
 
@@ -486,7 +595,8 @@ struct EditParameters: Codable, Equatable, Sendable {
         noiseReduction: Double = 0.0,
         hslMix: HSLColorMix = .identity,
         colorGrading: ColorGradingParameters = .identity,
-        crop: CropTransform = .identity
+        crop: CropTransform = .identity,
+        background: BackgroundEditParameters = .identity
     ) {
         self.exposure = exposure
         self.brilliance = brilliance
@@ -514,6 +624,7 @@ struct EditParameters: Codable, Equatable, Sendable {
         self.hslMix = hslMix
         self.colorGrading = colorGrading
         self.crop = crop
+        self.background = background
     }
 
     init(from decoder: Decoder) throws {
@@ -544,6 +655,7 @@ struct EditParameters: Codable, Equatable, Sendable {
         hslMix = try c.decodeIfPresent(HSLColorMix.self, forKey: .hslMix) ?? .identity
         colorGrading = try c.decodeIfPresent(ColorGradingParameters.self, forKey: .colorGrading) ?? .identity
         crop = try c.decodeIfPresent(CropTransform.self, forKey: .crop) ?? .identity
+        background = try c.decodeIfPresent(BackgroundEditParameters.self, forKey: .background) ?? .identity
     }
 
     var isIdentity: Bool {
@@ -636,7 +748,8 @@ struct EditParameters: Codable, Equatable, Sendable {
             noiseReduction: noiseReduction * t,
             hslMix: hslMix.interpolated(amount: t),
             colorGrading: colorGrading.interpolated(amount: t),
-            crop: crop
+            crop: crop,
+            background: background
         )
     }
 }

@@ -68,6 +68,8 @@ final class EditorViewModel {
 
     var isComparingOriginal = false
     var isLoadingPhoto = false
+    var isGeneratingMask = false
+    var maskErrorMessage: String?
     var isExporting = false
     var statusBanner: StatusBanner?
     var exportFormat: ExportFormat = .heic
@@ -75,6 +77,7 @@ final class EditorViewModel {
 
     private var originalCIImage: CIImage?
     private var proxyCIImage: CIImage?
+    private var proxySubjectMask: CIImage?
     private var originalMetadata: [CFString: Any]?
 
     private var undoStack: [EditParameters] = []
@@ -125,7 +128,7 @@ final class EditorViewModel {
             selectedCategory = .light
         case .advanced:
             selectedCategory = .color
-        case .filters, .crop:
+        case .filters, .background, .crop:
             break
         }
     }
@@ -161,6 +164,9 @@ final class EditorViewModel {
             await MainActor.run {
                 self.originalCIImage = sourceCI
                 self.proxyCIImage = proxyCI
+                self.proxySubjectMask = nil
+                self.maskErrorMessage = nil
+                self.isGeneratingMask = false
                 self.originalMetadata = metadata
                 self.parameters = .identity
                 self.activePresetID = nil
@@ -371,6 +377,68 @@ final class EditorViewModel {
         schedulePreviewRender()
     }
 
+    // MARK: - Background & Subject Isolation
+
+    func setBackgroundMode(_ mode: BackgroundMode) {
+        guard parameters.background.mode != mode else { return }
+        pushUndoState(parameters)
+        parameters.background.mode = mode
+        maskErrorMessage = nil
+
+        if mode == .original {
+            schedulePreviewRender()
+            return
+        }
+
+        if proxySubjectMask != nil {
+            schedulePreviewRender()
+        } else {
+            generateProxySubjectMask()
+        }
+    }
+
+    func updateBackground(_ updater: (inout BackgroundEditParameters) -> Void) {
+        updater(&parameters.background)
+        if parameters.background.isActive && proxySubjectMask == nil && !isGeneratingMask {
+            generateProxySubjectMask()
+        } else {
+            schedulePreviewRender()
+        }
+    }
+
+    func resetBackground() {
+        guard parameters.background.isActive else { return }
+        pushUndoState(parameters)
+        parameters.background = .identity
+        maskErrorMessage = nil
+        schedulePreviewRender()
+    }
+
+    private func generateProxySubjectMask() {
+        guard let proxyCIImage, !isGeneratingMask else { return }
+        isGeneratingMask = true
+        maskErrorMessage = nil
+
+        Task.detached(priority: .userInitiated) {
+            do {
+                let mask = try SubjectMaskGenerator.generateMask(for: proxyCIImage)
+                await MainActor.run {
+                    self.proxySubjectMask = mask
+                    self.isGeneratingMask = false
+                    self.schedulePreviewRender()
+                }
+            } catch {
+                await MainActor.run {
+                    self.isGeneratingMask = false
+                    self.parameters.background.mode = .original
+                    self.maskErrorMessage = error.localizedDescription
+                    self.showBanner(error.localizedDescription, style: .error)
+                    self.schedulePreviewRender()
+                }
+            }
+        }
+    }
+
     // MARK: - Save
 
     func saveEditedPhoto() {
@@ -382,16 +450,22 @@ final class EditorViewModel {
         let format = exportFormat
         let quality = exportQuality
         let engine = self.engine
+        let fallbackMask = self.proxySubjectMask
 
         Task {
             do {
                 let encoded = await Task.detached(priority: .userInitiated) {
-                    engine.exportImageData(
+                    var exportMask: CIImage?
+                    if currentParameters.background.isActive {
+                        exportMask = (try? SubjectMaskGenerator.generateMask(for: originalCIImage)) ?? fallbackMask
+                    }
+                    return engine.exportImageData(
                         from: originalCIImage,
                         parameters: currentParameters,
                         originalMetadata: metadata,
                         format: format,
-                        quality: quality
+                        quality: quality,
+                        subjectMask: exportMask
                     )
                 }.value
 
@@ -424,13 +498,14 @@ final class EditorViewModel {
         let currentParameters = parameters
         let engine = self.engine
         let shouldComputeHistogram = self.showHistogram
+        let mask = self.proxySubjectMask
 
         renderTask?.cancel()
         renderTask = Task.detached(priority: .userInitiated) {
             if Task.isCancelled { return }
-            let processed = engine.apply(currentParameters, to: proxyCIImage)
+            let processed = engine.apply(currentParameters, to: proxyCIImage, subjectMask: mask)
             if Task.isCancelled { return }
-            let rendered = engine.renderUIImage(from: proxyCIImage, parameters: currentParameters)
+            let rendered = engine.renderUIImage(from: proxyCIImage, parameters: currentParameters, subjectMask: mask)
             let hist = shouldComputeHistogram ? engine.computeHistogram(from: processed) : nil
             if Task.isCancelled { return }
 

@@ -2,6 +2,24 @@
 
 Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại đây theo quy tắc bắt buộc trong `AGENTS.md`.
 
+## [v1.3.0] - Build 6 - 2026-12-06
+
+- Commit: pending
+- GitHub Actions Run: pending
+- Mục tiêu thay đổi tóm tắt: Bổ sung tính năng tách nền / xóa phông làm nổi bật chủ thể ngoại tuyến bằng Apple Vision (`VNGenerateForegroundInstanceMaskRequest`) + Core Image tại tab thứ 5 (`Nền ảnh`) trên Menu Dock Liquid Glass, hỗ trợ Xóa phông (làm mờ + tối/giảm bão hòa nền), Xóa nền trong suốt (xuất PNG), và Thay nền màu trơn.
+- Chi tiết kỹ thuật các file đã chỉnh sửa:
+  - `Sources/Engine/SubjectMaskGenerator.swift`: Tạo mặt nạ tách chủ thể bằng `VNGenerateForegroundInstanceMaskRequest` chuẩn hóa đúng tọa độ ảnh.
+  - `Sources/Models/EditParameters.swift`, `Sources/Engine/MetadataPreserver.swift`: Thêm tab thứ 5 `.background` (`Nền ảnh`), cấu hình `BackgroundEditParameters`, `BackgroundMode`, `RGBAColor` và định dạng xuất `ExportFormat.png` giữ kênh alpha trong suốt.
+  - `Sources/Engine/PhotoEditorEngine.swift`: Bổ sung `applyBackground(_:to:rawMask:crop:)` hỗ trợ làm mờ hậu cảnh + chỉnh sáng/bão hòa nền, xóa nền trong suốt, thay nền màu trơn và làm mềm viền đồng bộ theo độ phân giải ảnh.
+  - `Sources/ViewModels/EditorViewModel.swift`, `Sources/Views/Components/BackgroundPanelView.swift`, `Sources/Views/Components/ZoomableImageCanvas.swift`, `Sources/Views/EditorView.swift`: Thêm bảng điều khiển tab `Nền ảnh` (6 màu mẫu + ColorPicker + thanh trượt), lưới caro hiển thị vùng trong suốt khi xóa nền và ưu tiên lựa chọn PNG trong hộp thoại Lưu.
+  - `Tests/PhotoEditorEngineTests.swift`: Bổ sung 4 Unit Test cho 5 tab, Codable tương thích ngược, thay nền màu trơn, tách nền trong suốt xuất PNG và xóa phông làm tối hậu cảnh.
+  - `Sources/App/AppVersion.swift`, `project.yml`: Nâng phiên bản UI `v1.3` (`1.3.0`) và tăng `BUILD_NUMBER` lên Build 6.
+- Lệnh hoàn tác mẫu:
+
+```bash
+git revert <commit_sha> --no-edit
+```
+
 ## [v1.2.0] - Build 5 - 2026-12-05
 
 - Commit: `6508e6f9ef16b8176d9b5263b54c223991974c5a`

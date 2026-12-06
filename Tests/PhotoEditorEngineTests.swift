@@ -235,6 +235,95 @@ final class PhotoEditorEngineTests: XCTestCase {
         XCTAssertGreaterThan(corner.r, center.r)
     }
 
+    func testBackgroundCodableDefaultsAndFiveTabs() throws {
+        XCTAssertEqual(EditorTab.allCases.count, 5)
+        XCTAssertEqual(EditorTab.allCases[3], .background)
+
+        let legacyJSON = """
+        {"exposure":0.4}
+        """.data(using: .utf8)!
+        let decoded = try JSONDecoder().decode(EditParameters.self, from: legacyJSON)
+        XCTAssertTrue(decoded.background.isIdentity)
+        XCTAssertEqual(decoded.background.mode, .original)
+    }
+
+    func testBackgroundSolidColorReplacesBackgroundAndPreservesSubject() throws {
+        let base = makeSolidCIImage(red: 0.9, green: 0.1, blue: 0.1, width: 100, height: 100)
+        let mask = makeCenteredMask(width: 100, height: 100, boxSize: 40)
+
+        var params = EditParameters()
+        params.background.mode = .solidColor
+        params.background.edgeFeather = 0.0
+        params.background.solidColor = RGBAColor(red: 0.1, green: 0.2, blue: 0.95)
+
+        let rendered = try XCTUnwrap(engine.renderCGImage(from: base, parameters: params, subjectMask: mask))
+        let subjectPixel = sampleRGBA(in: rendered, x: 50, y: 50)
+        let bgPixel = sampleRGBA(in: rendered, x: 5, y: 5)
+
+        XCTAssertGreaterThan(subjectPixel.r, subjectPixel.b)
+        XCTAssertGreaterThan(bgPixel.b, bgPixel.r)
+    }
+
+    func testBackgroundTransparentMakesCornersTransparentAndExportsPNG() throws {
+        let base = makeSolidCIImage(red: 0.8, green: 0.8, blue: 0.2, width: 100, height: 100)
+        let mask = makeCenteredMask(width: 100, height: 100, boxSize: 40)
+
+        var params = EditParameters()
+        params.background.mode = .transparent
+        params.background.edgeFeather = 0.0
+
+        let rendered = try XCTUnwrap(engine.renderCGImage(from: base, parameters: params, subjectMask: mask))
+        let subjectPixel = sampleRGBA(in: rendered, x: 50, y: 50)
+        let bgPixel = sampleRGBA(in: rendered, x: 5, y: 5)
+
+        XCTAssertEqual(subjectPixel.a, 255)
+        XCTAssertEqual(bgPixel.a, 0)
+
+        let exported = try XCTUnwrap(
+            engine.exportImageData(
+                from: base,
+                parameters: params,
+                originalMetadata: nil,
+                format: .png,
+                subjectMask: mask
+            )
+        )
+        XCTAssertEqual(exported.actualFormat, .png)
+        let pngImage = try XCTUnwrap(UIImage(data: exported.data)?.cgImage)
+        let pngCorner = sampleRGBA(in: pngImage, x: 5, y: 5)
+        XCTAssertEqual(pngCorner.a, 0)
+    }
+
+    func testBackgroundBlurAndDarkenKeepsSubjectSharpAndDarkensBackground() throws {
+        let base = makeSolidCIImage(red: 0.75, green: 0.75, blue: 0.75, width: 100, height: 100)
+        let mask = makeCenteredMask(width: 100, height: 100, boxSize: 40)
+
+        var params = EditParameters()
+        params.background.mode = .blur
+        params.background.blurRadius = 0.5
+        params.background.backgroundExposure = -1.2
+        params.background.edgeFeather = 0.0
+
+        let rendered = try XCTUnwrap(engine.renderCGImage(from: base, parameters: params, subjectMask: mask))
+        let subjectPixel = sampleRGBA(in: rendered, x: 50, y: 50)
+        let bgPixel = sampleRGBA(in: rendered, x: 5, y: 5)
+
+        XCTAssertGreaterThan(subjectPixel.r, bgPixel.r)
+    }
+
+    private func makeCenteredMask(width: Int, height: Int, boxSize: Int) -> CIImage {
+        let rect = CGRect(x: 0, y: 0, width: width, height: height)
+        let black = CIImage(color: .black).cropped(to: rect)
+        let box = CGRect(
+            x: (width - boxSize) / 2,
+            y: (height - boxSize) / 2,
+            width: boxSize,
+            height: boxSize
+        )
+        let white = CIImage(color: .white).cropped(to: box)
+        return white.composited(over: black).cropped(to: rect)
+    }
+
     private func makeSolidCIImage(red: CGFloat, green: CGFloat, blue: CGFloat, width: Int, height: Int) -> CIImage {
         CIImage(color: CIColor(red: red, green: green, blue: blue, alpha: 1.0))
             .cropped(to: CGRect(x: 0, y: 0, width: width, height: height))
