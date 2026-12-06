@@ -211,8 +211,12 @@ struct EditorView: View {
                     BasicAdjustmentDialView(
                         selectedControl: $viewModel.selectedBasicControl,
                         parameters: viewModel.parameters,
+                        isEnhanceActive: viewModel.parameters.enhance.isActive,
                         onAutoEnhance: {
                             viewModel.applyAutoEnhance()
+                        },
+                        onToggleQuickEnhance: {
+                            viewModel.toggleQuickEnhance()
                         },
                         onEditingChanged: { editing in
                             if editing {
@@ -339,6 +343,28 @@ struct EditorView: View {
 
                 case .effects:
                     sliderList(for: AdjustmentControl.advancedEffectControls)
+
+                case .enhance:
+                    EnhancePanelView(
+                        enhance: viewModel.parameters.enhance,
+                        originalSize: viewModel.originalImageSize,
+                        onSelectPreset: { level in
+                            viewModel.applyEnhancePreset(level)
+                        },
+                        onEditingChanged: { editing in
+                            if editing {
+                                viewModel.beginSliderEditing()
+                            } else {
+                                viewModel.endSliderEditing()
+                            }
+                        },
+                        onUpdate: { updater in
+                            viewModel.updateEnhance(updater)
+                        },
+                        onReset: {
+                            viewModel.resetEnhance()
+                        }
+                    )
                 }
             }
 
@@ -492,7 +518,7 @@ struct EditorView: View {
         case .filters:
             return "Áp dụng nhanh các bộ lọc màu có sẵn hoặc lưu lại công thức chỉnh ảnh riêng của bạn."
         case .advanced:
-            return "Can thiệp sâu vào đường cong sắc độ, trộn màu 6 dải HSL, phân màu và hiệu ứng phim."
+            return "Can thiệp sâu vào đường cong sắc độ, trộn màu HSL, hiệu ứng phim và tăng chất lượng Siêu nét."
         case .background:
             return "Tự động tách chủ thể để làm mờ hậu cảnh, xóa nền trong suốt xuất PNG hoặc thay phông màu mới."
         case .crop:
@@ -574,6 +600,7 @@ struct EditorView: View {
                     LabeledContent("Bộ biểu tượng", value: "Sáng / Tối / Clear-Tinted")
                     LabeledContent("Bộ máy ảnh", value: "Core Image + Metal + 3D LUT")
                     LabeledContent("Tách chủ thể", value: "Apple Vision (Ngoại tuyến)")
+                    LabeledContent("Làm nét ảnh", value: "Khử mờ đa tầng + Phóng to 2x")
                     LabeledContent("Hỗ trợ định dạng", value: "HEIC, JPEG, PNG")
                 }
             }

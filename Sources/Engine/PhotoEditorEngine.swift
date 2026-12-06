@@ -48,7 +48,29 @@ final class PhotoEditorEngine: @unchecked Sendable {
         return filter.outputImage ?? ciImage
     }
 
-    func apply(_ parameters: EditParameters, to inputImage: CIImage, subjectMask: CIImage? = nil) -> CIImage {
+    static let maxUpscaleDimension: CGFloat = 4096.0
+
+    static func targetUpscaledSize(for size: CGSize, upscale2x: Bool) -> CGSize {
+        guard upscale2x, size.width > 0, size.height > 0 else {
+            return size
+        }
+        let longestSide = max(size.width, size.height)
+        guard longestSide < maxUpscaleDimension else {
+            return size
+        }
+        let scale = min(2.0, maxUpscaleDimension / longestSide)
+        return CGSize(
+            width: (size.width * scale).rounded(),
+            height: (size.height * scale).rounded()
+        )
+    }
+
+    func apply(
+        _ parameters: EditParameters,
+        to inputImage: CIImage,
+        subjectMask: CIImage? = nil,
+        allowUpscale: Bool = false
+    ) -> CIImage {
         var current = applyCropTransform(parameters.crop, to: inputImage)
         let targetExtent = current.extent
 
@@ -256,7 +278,102 @@ final class PhotoEditorEngine: @unchecked Sendable {
             )
         }
 
+        if parameters.enhance.isActive {
+            current = applyEnhance(
+                parameters.enhance,
+                to: current,
+                allowUpscale: allowUpscale
+            )
+        }
+
         return current
+    }
+
+    func applyEnhance(
+        _ enhance: PhotoEnhanceParameters,
+        to inputImage: CIImage,
+        allowUpscale: Bool
+    ) -> CIImage {
+        guard enhance.isActive else { return inputImage }
+        var current = normalizeOrigin(of: inputImage)
+        var extent = current.extent
+        guard !extent.isEmpty else { return inputImage }
+
+        if allowUpscale && enhance.upscale2x {
+            let longestSide = max(extent.width, extent.height)
+            if longestSide > 0 && longestSide < Self.maxUpscaleDimension {
+                let scale = min(2.0, Self.maxUpscaleDimension / longestSide)
+                if scale > 1.01 {
+                    let upscaleFilter = CIFilter.lanczosScaleTransform()
+                    upscaleFilter.inputImage = current
+                    upscaleFilter.scale = Float(scale)
+                    upscaleFilter.aspectRatio = 1.0
+                    if let upscaled = upscaleFilter.outputImage {
+                        current = normalizeOrigin(of: upscaled)
+                        extent = current.extent
+                    }
+                }
+            }
+        }
+
+        let longest = max(extent.width, extent.height)
+        let resScale = max(longest / 1400.0, 0.5)
+
+        // Khử nhiễu và artifact nén trước khi khuếch đại chi tiết để tránh nổi hạt.
+        if enhance.artifactDenoise > 0.001 {
+            let nr = CIFilter.noiseReduction()
+            nr.inputImage = current
+            nr.noiseLevel = Float(enhance.artifactDenoise * 0.04)
+            nr.sharpness = Float(0.35 + enhance.artifactDenoise * 0.35)
+            if let denoised = nr.outputImage {
+                current = denoised
+            }
+        }
+
+        if enhance.microContrast > 0.001 {
+            let microMask = CIFilter.unsharpMask()
+            microMask.inputImage = current
+            microMask.radius = Float(min(30.0, 18.0 * resScale))
+            microMask.intensity = Float(enhance.microContrast * 0.48)
+            if let output = microMask.outputImage {
+                current = output
+            }
+
+            let contrastBoost = CIFilter.colorControls()
+            contrastBoost.inputImage = current
+            contrastBoost.contrast = Float(1.0 + enhance.microContrast * 0.12)
+            if let output = contrastBoost.outputImage {
+                current = output
+            }
+        }
+
+        if enhance.deblur > 0.001 {
+            let midRadius = CIFilter.unsharpMask()
+            midRadius.inputImage = current
+            midRadius.radius = Float(min(10.0, 4.2 * resScale))
+            midRadius.intensity = Float(enhance.deblur * 0.55)
+            if let output = midRadius.outputImage {
+                current = output
+            }
+
+            let fineRadius = CIFilter.unsharpMask()
+            fineRadius.inputImage = current
+            fineRadius.radius = Float(min(4.0, 1.6 * resScale))
+            fineRadius.intensity = Float(enhance.deblur * 0.75)
+            if let output = fineRadius.outputImage {
+                current = output
+            }
+
+            let lumSharpen = CIFilter.sharpenLuminance()
+            lumSharpen.inputImage = current
+            lumSharpen.sharpness = Float(enhance.deblur * 0.85)
+            lumSharpen.radius = 1.4
+            if let output = lumSharpen.outputImage {
+                current = output
+            }
+        }
+
+        return current.cropped(to: extent)
     }
 
     func applyBackground(
@@ -406,8 +523,18 @@ final class PhotoEditorEngine: @unchecked Sendable {
         return image
     }
 
-    func renderCGImage(from ciImage: CIImage, parameters: EditParameters, subjectMask: CIImage? = nil) -> CGImage? {
-        let processed = apply(parameters, to: ciImage, subjectMask: subjectMask)
+    func renderCGImage(
+        from ciImage: CIImage,
+        parameters: EditParameters,
+        subjectMask: CIImage? = nil,
+        allowUpscale: Bool = false
+    ) -> CGImage? {
+        let processed = apply(
+            parameters,
+            to: ciImage,
+            subjectMask: subjectMask,
+            allowUpscale: allowUpscale
+        )
         let extent = processed.extent
         guard !extent.isEmpty else {
             return nil
@@ -415,8 +542,18 @@ final class PhotoEditorEngine: @unchecked Sendable {
         return context.createCGImage(processed, from: extent, format: .RGBA8, colorSpace: srgbColorSpace)
     }
 
-    func renderUIImage(from ciImage: CIImage, parameters: EditParameters, subjectMask: CIImage? = nil) -> UIImage? {
-        guard let cgImage = renderCGImage(from: ciImage, parameters: parameters, subjectMask: subjectMask) else {
+    func renderUIImage(
+        from ciImage: CIImage,
+        parameters: EditParameters,
+        subjectMask: CIImage? = nil,
+        allowUpscale: Bool = false
+    ) -> UIImage? {
+        guard let cgImage = renderCGImage(
+            from: ciImage,
+            parameters: parameters,
+            subjectMask: subjectMask,
+            allowUpscale: allowUpscale
+        ) else {
             return nil
         }
         return UIImage(cgImage: cgImage)
@@ -483,7 +620,12 @@ final class PhotoEditorEngine: @unchecked Sendable {
         subjectMask: CIImage? = nil
     ) -> (data: Data, actualFormat: ExportFormat)? {
         autoreleasepool {
-            guard let cgImage = renderCGImage(from: ciImage, parameters: parameters, subjectMask: subjectMask) else {
+            guard let cgImage = renderCGImage(
+                from: ciImage,
+                parameters: parameters,
+                subjectMask: subjectMask,
+                allowUpscale: true
+            ) else {
                 return nil
             }
             return MetadataPreserver.encodeImage(

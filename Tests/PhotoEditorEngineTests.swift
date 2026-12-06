@@ -311,6 +311,78 @@ final class PhotoEditorEngineTests: XCTestCase {
         XCTAssertGreaterThan(subjectPixel.r, bgPixel.r)
     }
 
+    func testEnhanceCodableDefaultsAndSubTabs() throws {
+        XCTAssertEqual(AdvancedSubTab.allCases.count, 4)
+        XCTAssertEqual(AdvancedSubTab.allCases.last, .enhance)
+
+        let legacyJSON = """
+        {"exposure":0.25}
+        """.data(using: .utf8)!
+        let decoded = try JSONDecoder().decode(EditParameters.self, from: legacyJSON)
+        XCTAssertTrue(decoded.enhance.isIdentity)
+        XCTAssertEqual(decoded.enhance.matchedPreset, .off)
+    }
+
+    func testEnhanceDeblurIncreasesEdgeContrast() throws {
+        let rect = CGRect(x: 0, y: 0, width: 100, height: 100)
+        let darkLeft = CIImage(color: CIColor(red: 0.35, green: 0.35, blue: 0.35, alpha: 1.0))
+            .cropped(to: CGRect(x: 0, y: 0, width: 50, height: 100))
+        let brightRight = CIImage(color: CIColor(red: 0.65, green: 0.65, blue: 0.65, alpha: 1.0))
+            .cropped(to: CGRect(x: 50, y: 0, width: 50, height: 100))
+        let edgeImage = brightRight.composited(over: darkLeft).cropped(to: rect)
+
+        let baseCG = try XCTUnwrap(engine.renderCGImage(from: edgeImage, parameters: .identity))
+        let baseLeft = sampleRGBA(in: baseCG, x: 49, y: 50)
+        let baseRight = sampleRGBA(in: baseCG, x: 50, y: 50)
+        let baseDiff = Int(baseRight.r) - Int(baseLeft.r)
+
+        var params = EditParameters()
+        params.enhance = .medium
+        let enhancedCG = try XCTUnwrap(engine.renderCGImage(from: edgeImage, parameters: params))
+        let enhLeft = sampleRGBA(in: enhancedCG, x: 49, y: 50)
+        let enhRight = sampleRGBA(in: enhancedCG, x: 50, y: 50)
+        let enhDiff = Int(enhRight.r) - Int(enhLeft.r)
+
+        XCTAssertGreaterThanOrEqual(enhDiff, baseDiff)
+    }
+
+    func testEnhanceUpscale2xDoublesSmallImageAndRespectsCap() throws {
+        let small = makeSolidCIImage(red: 0.4, green: 0.5, blue: 0.6, width: 100, height: 80)
+        var params = EditParameters()
+        params.enhance.deblur = 0.5
+        params.enhance.upscale2x = true
+
+        let previewCG = try XCTUnwrap(engine.renderCGImage(from: small, parameters: params, allowUpscale: false))
+        XCTAssertEqual(previewCG.width, 100)
+        XCTAssertEqual(previewCG.height, 80)
+
+        let upscaledCG = try XCTUnwrap(engine.renderCGImage(from: small, parameters: params, allowUpscale: true))
+        XCTAssertEqual(upscaledCG.width, 200)
+        XCTAssertEqual(upscaledCG.height, 160)
+
+        let capped = PhotoEditorEngine.targetUpscaledSize(for: CGSize(width: 3000, height: 2000), upscale2x: true)
+        XCTAssertEqual(Int(capped.width), 4096)
+    }
+
+    func testExportImageDataAppliesUpscale2x() throws {
+        let small = makeSolidCIImage(red: 0.3, green: 0.5, blue: 0.7, width: 80, height: 60)
+        var params = EditParameters()
+        params.enhance = .strong
+
+        let exported = try XCTUnwrap(
+            engine.exportImageData(
+                from: small,
+                parameters: params,
+                originalMetadata: nil,
+                format: .jpeg,
+                quality: 0.9
+            )
+        )
+        let uiImage = try XCTUnwrap(UIImage(data: exported.data))
+        XCTAssertEqual(Int(uiImage.size.width), 160)
+        XCTAssertEqual(Int(uiImage.size.height), 120)
+    }
+
     private func makeCenteredMask(width: Int, height: Int, boxSize: Int) -> CIImage {
         let rect = CGRect(x: 0, y: 0, width: width, height: height)
         let black = CIImage(color: .black).cropped(to: rect)

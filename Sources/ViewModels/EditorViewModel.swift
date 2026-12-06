@@ -30,6 +30,7 @@ enum AdvancedSubTab: String, CaseIterable, Identifiable, Sendable {
     case tone
     case color
     case effects
+    case enhance
 
     var id: String { rawValue }
 
@@ -38,6 +39,7 @@ enum AdvancedSubTab: String, CaseIterable, Identifiable, Sendable {
         case .tone: return "Sắc độ"
         case .color: return "Màu sắc"
         case .effects: return "Hiệu ứng"
+        case .enhance: return "Siêu nét"
         }
     }
 }
@@ -57,6 +59,7 @@ final class EditorViewModel {
     var parameters: EditParameters = .identity
     var originalPreviewUIImage: UIImage?
     var renderedPreviewUIImage: UIImage?
+    var originalImageSize: CGSize?
     var histogramData: HistogramData?
     var showHistogram = false
 
@@ -163,6 +166,7 @@ final class EditorViewModel {
 
             await MainActor.run {
                 self.originalCIImage = sourceCI
+                self.originalImageSize = sourceCI.extent.size
                 self.proxyCIImage = proxyCI
                 self.proxySubjectMask = nil
                 self.maskErrorMessage = nil
@@ -229,10 +233,46 @@ final class EditorViewModel {
         pushUndoState(parameters)
         var suggested = engine.autoEnhanceParameters(for: proxyCIImage)
         suggested.crop = parameters.crop
+        suggested.background = parameters.background
+        suggested.enhance = parameters.enhance
         parameters = suggested
         activePresetID = nil
         schedulePreviewRender()
         showBanner("Đã cân bằng tự động ánh sáng và màu sắc.", style: .info)
+    }
+
+    // MARK: - Super Sharpen & Enhance
+
+    func toggleQuickEnhance() {
+        pushUndoState(parameters)
+        if parameters.enhance.isActive {
+            parameters.enhance = .identity
+            showBanner("Đã tắt chế độ Siêu nét.", style: .info)
+        } else {
+            parameters.enhance = .medium
+            showBanner("Đã bật làm nét ảnh mờ (mức Vừa).", style: .info)
+        }
+        schedulePreviewRender()
+    }
+
+    func applyEnhancePreset(_ level: EnhancePresetLevel) {
+        let target = PhotoEnhanceParameters.preset(level)
+        guard parameters.enhance != target else { return }
+        pushUndoState(parameters)
+        parameters.enhance = target
+        schedulePreviewRender()
+    }
+
+    func updateEnhance(_ updater: (inout PhotoEnhanceParameters) -> Void) {
+        updater(&parameters.enhance)
+        schedulePreviewRender()
+    }
+
+    func resetEnhance() {
+        guard parameters.enhance.isActive else { return }
+        pushUndoState(parameters)
+        parameters.enhance = .identity
+        schedulePreviewRender()
     }
 
     func undo() {

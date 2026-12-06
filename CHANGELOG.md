@@ -2,6 +2,23 @@
 
 Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại đây theo quy tắc bắt buộc trong `AGENTS.md`.
 
+## [v1.4.0] - Build 7 - 2026-12-06
+
+- Commit: pending
+- GitHub Actions Run: pending
+- Mục tiêu thay đổi tóm tắt: Bổ sung tính năng Tăng chất lượng ảnh & Làm nét ảnh mờ (`Siêu nét`) ngoại tuyến bằng chuỗi Core Image đa tầng, tích hợp nút bật/tắt 1 chạm trong tab `Điều chỉnh` và phân mục tinh chỉnh chuyên sâu thứ 4 trong tab `Nâng cao` (kèm tùy chọn Tăng độ phân giải 2x khi xuất ảnh).
+- Chi tiết kỹ thuật các file đã chỉnh sửa:
+  - `Sources/Models/EditParameters.swift`, `Sources/Engine/PhotoEditorEngine.swift`: Bổ sung `EnhancePresetLevel`, `PhotoEnhanceParameters`, chuỗi `applyEnhance` (Phóng to 2x Lanczos giới hạn trần 4096px -> Khử nhiễu nén -> Chi tiết vi mô -> Khử mờ đa bán kính chống halo) và kích hoạt upscale 2x khi xuất ảnh.
+  - `Sources/Views/Components/EnhancePanelView.swift`: Tạo bảng điều khiển `Siêu nét` gồm 4 mức cài sẵn (`Tắt`, `Nhẹ`, `Vừa`, `Mạnh`), 3 thanh trượt tinh chỉnh và công tắc Tăng độ phân giải 2x kèm xem trước kích thước xuất.
+  - `Sources/Views/Components/BasicAdjustmentDialView.swift`, `Sources/ViewModels/EditorViewModel.swift`, `Sources/Views/EditorView.swift`: Thêm nút 1 chạm `Siêu nét` cạnh nút `Tự động` trong tab `Điều chỉnh` và phân mục thứ 4 `Siêu nét` trong tab `Nâng cao`.
+  - `Tests/PhotoEditorEngineTests.swift`: Bổ sung 4 Unit Test kiểm tra tương thích Codable, tăng tương phản biên khi khử mờ, phóng to 2x giữ giới hạn trần 4096px và xuất ảnh 2x.
+  - `Sources/App/AppVersion.swift`, `project.yml`: Nâng phiên bản UI `v1.4` (`1.4.0`) và tăng `BUILD_NUMBER` lên Build 7.
+- Lệnh hoàn tác mẫu:
+
+```bash
+git revert <commit_sha> --no-edit
+```
+
 ## [v1.3.0] - Build 6 - 2026-12-06
 
 - Commit: `2d2bf7a4fd708e94e3241dac1f8bbf4940387b19`

@@ -4,7 +4,9 @@ import SwiftUI
 struct BasicAdjustmentDialView: View {
     @Binding var selectedControl: AdjustmentControl
     let parameters: EditParameters
+    var isEnhanceActive: Bool = false
     let onAutoEnhance: () -> Void
+    var onToggleQuickEnhance: () -> Void = {}
     let onEditingChanged: (Bool) -> Void
     let onValueChanged: (AdjustmentControl, Double) -> Void
     let onResetControl: (AdjustmentControl) -> Void
@@ -15,6 +17,7 @@ struct BasicAdjustmentDialView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 14) {
                         autoEnhanceCircle
+                        quickEnhanceCircle
                         ForEach(AdjustmentControl.basicControls) { control in
                             controlCircle(for: control)
                                 .id(control.id)
@@ -72,6 +75,33 @@ struct BasicAdjustmentDialView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Tự động cân bằng")
+    }
+
+    private var quickEnhanceCircle: some View {
+        Button(action: onToggleQuickEnhance) {
+            VStack(spacing: 5) {
+                ZStack {
+                    Circle()
+                        .fill(isEnhanceActive ? Color.accentColor.opacity(0.18) : AppTheme.dialFill)
+                        .frame(width: 50, height: 50)
+                    Circle()
+                        .strokeBorder(
+                            isEnhanceActive ? Color.accentColor : AppTheme.dialBorder,
+                            lineWidth: isEnhanceActive ? 1.8 : 1.2
+                        )
+                        .frame(width: 50, height: 50)
+                    Image(systemName: "sparkles.rectangle.stack")
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundStyle(isEnhanceActive ? Color.accentColor : Color.primary)
+                }
+                Text("Siêu nét")
+                    .font(.system(size: 10, weight: isEnhanceActive ? .semibold : .medium))
+                    .foregroundStyle(isEnhanceActive ? Color.accentColor : Color.secondary)
+                    .lineLimit(1)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Bật hoặc tắt Siêu nét")
     }
 
     private func controlCircle(for control: AdjustmentControl) -> some View {
