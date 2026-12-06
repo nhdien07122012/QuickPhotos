@@ -4,8 +4,8 @@ Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại
 
 ## [v1.4.0] - Build 7 - 2026-12-06
 
-- Commit: pending
-- GitHub Actions Run: pending
+- Commit: `3f98bf35ced664e1b91c00ef856f45151811b919`
+- GitHub Actions Run: `#47663651485` (success)
 - Mục tiêu thay đổi tóm tắt: Bổ sung tính năng Tăng chất lượng ảnh & Làm nét ảnh mờ (`Siêu nét`) ngoại tuyến bằng chuỗi Core Image đa tầng, tích hợp nút bật/tắt 1 chạm trong tab `Điều chỉnh` và phân mục tinh chỉnh chuyên sâu thứ 4 trong tab `Nâng cao` (kèm tùy chọn Tăng độ phân giải 2x khi xuất ảnh).
 - Chi tiết kỹ thuật các file đã chỉnh sửa:
   - `Sources/Models/EditParameters.swift`, `Sources/Engine/PhotoEditorEngine.swift`: Bổ sung `EnhancePresetLevel`, `PhotoEnhanceParameters`, chuỗi `applyEnhance` (Phóng to 2x Lanczos giới hạn trần 4096px -> Khử nhiễu nén -> Chi tiết vi mô -> Khử mờ đa bán kính chống halo) và kích hoạt upscale 2x khi xuất ảnh.
@@ -16,7 +16,7 @@ Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại
 - Lệnh hoàn tác mẫu:
 
 ```bash
-git revert <commit_sha> --no-edit
+git revert 3f98bf35ced664e1b91c00ef856f45151811b919 --no-edit
 ```
 
 ## [v1.3.0] - Build 6 - 2026-12-06
