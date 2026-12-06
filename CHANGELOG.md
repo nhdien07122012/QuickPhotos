@@ -4,8 +4,8 @@ Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại
 
 ## [v1.3.0] - Build 6 - 2026-12-06
 
-- Commit: pending
-- GitHub Actions Run: pending
+- Commit: `2d2bf7a4fd708e94e3241dac1f8bbf4940387b19`
+- GitHub Actions Run: `#47618401585` (success)
 - Mục tiêu thay đổi tóm tắt: Bổ sung tính năng tách nền / xóa phông làm nổi bật chủ thể ngoại tuyến bằng Apple Vision (`VNGenerateForegroundInstanceMaskRequest`) + Core Image tại tab thứ 5 (`Nền ảnh`) trên Menu Dock Liquid Glass, hỗ trợ Xóa phông (làm mờ + tối/giảm bão hòa nền), Xóa nền trong suốt (xuất PNG), và Thay nền màu trơn.
 - Chi tiết kỹ thuật các file đã chỉnh sửa:
   - `Sources/Engine/SubjectMaskGenerator.swift`: Tạo mặt nạ tách chủ thể bằng `VNGenerateForegroundInstanceMaskRequest` chuẩn hóa đúng tọa độ ảnh.
@@ -17,7 +17,7 @@ Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại
 - Lệnh hoàn tác mẫu:
 
 ```bash
-git revert <commit_sha> --no-edit
+git revert 2d2bf7a4fd708e94e3241dac1f8bbf4940387b19 --no-edit
 ```
 
 ## [v1.2.0] - Build 5 - 2026-12-05
