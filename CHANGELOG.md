@@ -1,11 +1,11 @@
-# Changelog
+﻿# Changelog
 
 Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại đây theo quy tắc bắt buộc trong `AGENTS.md`.
 
 ## [v1.6.0] - Build 9 - 2026-12-07
 
-- Commit: `PENDING_SHA`
-- GitHub Actions Run: `#PENDING_RUN` (pending)
+- Commit: `a5038dc1bba293f3cf5ebe3ef2538b49c9b06d8f`
+- GitHub Actions Run: `#47733809008` (success)
 - Mục tiêu thay đổi tóm tắt: Bổ sung phục hồi khuôn mặt mờ nặng kiểu Remini ở tab `Nâng cao -> Siêu nét` với 3 chế độ: `Khuôn mặt` (GFPGAN v1.4 CoreML ngoại tuyến + Apple Vision căn chỉnh khuôn mặt, mô hình tải theo nhu cầu trong app nên gói `.ipa` vẫn gọn nhẹ), `Tăng nét` (giữ nguyên Real-ESRGAN 2x / 4x) và `AI Đám mây` (Replicate API: CodeFormer / Clarity Upscaler, khóa API lưu trong Keychain).
 - Chi tiết kỹ thuật các file đã chỉnh sửa:
   - `Sources/Engine/FaceRestorationEngine.swift` (mới): `GFPGANModelManager` tải `GFPGAN.mlpackage` (Manifest.json + model.mlmodel khoảng 322 MB) bằng `URLSessionDownloadTask` có tiến trình và hủy, biên dịch trên máy bằng `MLModel.compileModel(at:)` vào `Application Support/QuickPhotosModels` (loại khỏi sao lưu), hỗ trợ xóa mô hình. `FaceRestorationEngine` dò khuôn mặt bằng `VNDetectFaceLandmarksRequest`, căn chỉnh theo mẫu mắt FFHQ 512x512, chạy GFPGAN, ghép lại bằng mặt nạ elip làm mềm (`CIBlendWithMask`) và giữ nguyên độ phân giải ảnh gốc.
@@ -18,7 +18,7 @@ Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại
 - Lệnh hoàn tác mẫu:
 
 ```bash
-git revert PENDING_SHA --no-edit
+git revert a5038dc1bba293f3cf5ebe3ef2538b49c9b06d8f --no-edit
 ```
 
 ## [v1.5.0] - Build 8 - 2026-12-07
