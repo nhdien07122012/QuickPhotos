@@ -39,6 +39,9 @@ struct EnhancePanelView: View {
         .onAppear {
             viewModel.refreshGFPGANStatus()
             viewModel.refreshGeminiAPIKeyStatus()
+            if viewModel.hasGeminiAPIKey && viewModel.availableGeminiModels.isEmpty && !viewModel.isLoadingGeminiModels {
+                viewModel.loadGeminiModels()
+            }
         }
     }
 
@@ -392,35 +395,110 @@ struct EnhancePanelView: View {
             .background(AppTheme.cardSurface(cornerRadius: 16))
 
             VStack(alignment: .leading, spacing: 12) {
-                VStack(spacing: 8) {
-                    ForEach(GeminiImageModel.allCases) { model in
-                        let isSelected = viewModel.geminiModel == model
+                HStack {
+                    Label("Mô hình của tài khoản", systemImage: "cpu")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                    Spacer()
+                    if viewModel.hasGeminiAPIKey {
                         Button {
-                            viewModel.geminiModel = model
+                            viewModel.loadGeminiModels(force: true)
                         } label: {
-                            HStack(spacing: 10) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(model.title)
-                                        .font(.caption.weight(.semibold))
-                                    Text(model.subtitle)
-                                        .font(.caption2)
-                                        .multilineTextAlignment(.leading)
-                                        .opacity(0.85)
-                                }
-                                Spacer(minLength: 4)
-                                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                    .font(.system(size: 16, weight: .semibold))
+                            if viewModel.isLoadingGeminiModels {
+                                ProgressView()
+                                    .controlSize(.small)
+                            } else {
+                                Label("Tải lại", systemImage: "arrow.clockwise")
+                                    .font(.caption.weight(.semibold))
                             }
-                            .foregroundStyle(isSelected ? Color.white : Color.primary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 10)
                         }
-                        .liquidGlassSurface(
-                            cornerRadius: 12,
-                            tint: isSelected ? Color.accentColor : nil,
-                            interactive: true
-                        )
+                        .disabled(viewModel.isLoadingGeminiModels)
+                    }
+                }
+
+                if !viewModel.hasGeminiAPIKey {
+                    Text("Lưu khóa API ở trên để tải danh sách mô hình mới nhất của tài khoản.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if viewModel.isLoadingGeminiModels && viewModel.availableGeminiModels.isEmpty {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("Đang tải danh sách mô hình từ Google...")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                } else if let error = viewModel.geminiModelsError, viewModel.availableGeminiModels.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label(error, systemImage: "exclamationmark.triangle")
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button {
+                            viewModel.loadGeminiModels(force: true)
+                        } label: {
+                            Label("Thử tải lại", systemImage: "arrow.clockwise")
+                                .font(.caption.weight(.semibold))
+                        }
+                    }
+                } else {
+                    Text(
+                        viewModel.showAllGeminiModels
+                            ? "Hiển thị tất cả \(viewModel.displayedGeminiModels.count) mô hình hỗ trợ tạo nội dung."
+                            : "Tìm thấy \(viewModel.displayedGeminiModels.count) mô hình ảnh mới nhất trên tài khoản."
+                    )
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+
+                    if let error = viewModel.geminiModelsError {
+                        Text(error)
+                            .font(.caption2)
+                            .foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    VStack(spacing: 8) {
+                        ForEach(viewModel.displayedGeminiModels) { model in
+                            let isSelected = viewModel.selectedGeminiModel?.id == model.id
+                            Button {
+                                viewModel.selectGeminiModel(model)
+                            } label: {
+                                HStack(spacing: 10) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(model.shortTitle)
+                                            .font(.caption.weight(.semibold))
+                                        Text(model.id)
+                                            .font(.caption2.monospaced())
+                                            .opacity(0.85)
+                                        if !model.description.isEmpty {
+                                            Text(model.description)
+                                                .font(.caption2)
+                                                .lineLimit(1)
+                                                .opacity(0.75)
+                                        }
+                                    }
+                                    Spacer(minLength: 4)
+                                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                        .font(.system(size: 16, weight: .semibold))
+                                }
+                                .foregroundStyle(isSelected ? Color.white : Color.primary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 10)
+                            }
+                            .liquidGlassSurface(
+                                cornerRadius: 12,
+                                tint: isSelected ? Color.accentColor : nil,
+                                interactive: true
+                            )
+                        }
+                    }
+
+                    if viewModel.hasNonImageModelsHidden {
+                        Toggle("Hiện tất cả mô hình của tài khoản", isOn: $viewModel.showAllGeminiModels)
+                            .font(.caption)
+                            .tint(Color.accentColor)
                     }
                 }
 
@@ -442,7 +520,7 @@ struct EnhancePanelView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                if viewModel.geminiModel.supportsImageSize {
+                if viewModel.selectedGeminiModel?.supportsImageSize == true {
                     HStack {
                         Label("Độ phân giải", systemImage: "arrow.up.left.and.arrow.down.right")
                             .font(.caption.weight(.medium))
@@ -456,8 +534,8 @@ struct EnhancePanelView: View {
                         .pickerStyle(.segmented)
                         .frame(width: 150)
                     }
-                } else {
-                    Text("Gemini 2.5 Flash dùng độ phân giải mặc định.")
+                } else if let current = viewModel.selectedGeminiModel {
+                    Text("\(current.shortTitle) dùng độ phân giải đầu ra mặc định.")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -471,7 +549,7 @@ struct EnhancePanelView: View {
                         .padding(.vertical, 8)
                 }
                 .liquidGlassButton(prominent: true, tint: Color.accentColor)
-                .disabled(!viewModel.hasGeminiAPIKey)
+                .disabled(!viewModel.hasGeminiAPIKey || viewModel.selectedGeminiModel == nil)
 
                 Text("Ảnh được thu nhỏ tối đa 1600 px rồi gửi tới máy chủ Google Gemini để xử lý (tính theo hạn mức hoặc credit Google Cloud gắn với khóa API). Khóa API được lưu an toàn trong Keychain của iPhone.")
                     .font(.caption2)

@@ -449,10 +449,29 @@ final class PhotoEditorEngineTests: XCTestCase {
         XCTAssertEqual(GeminiCloudEngine.closestAspectRatio(for: CGSize(width: 1000, height: 1000)), "1:1")
         XCTAssertEqual(GeminiCloudEngine.closestAspectRatio(for: CGSize(width: 1200, height: 800)), "3:2")
 
+        let flash31 = GeminiModelInfo(
+            id: "gemini-3.1-flash-image-preview",
+            displayName: "Gemini 3.1 Flash Image",
+            description: "Image generation",
+            isRecommendedImageModel: true
+        )
+        let pro3 = GeminiModelInfo(
+            id: "gemini-3-pro-image-preview",
+            displayName: "Gemini 3 Pro Image",
+            description: "Image editing",
+            isRecommendedImageModel: true
+        )
+        let flash25 = GeminiModelInfo(
+            id: "gemini-2.5-flash-image",
+            displayName: "Gemini 2.5 Flash Image",
+            description: "Fast image model",
+            isRecommendedImageModel: true
+        )
+
         let flash31Payload = GeminiCloudEngine.buildRequestPayload(
             base64JPEG: "QUJD",
             aspectRatio: "3:4",
-            options: GeminiRestoreOptions(model: .flash31, fidelity: 0.85, imageSize: .k2)
+            options: GeminiRestoreOptions(model: flash31, fidelity: 0.85, imageSize: .k2)
         )
         let gen31 = try XCTUnwrap(flash31Payload["generationConfig"] as? [String: Any])
         XCTAssertEqual(gen31["responseModalities"] as? [String], ["TEXT", "IMAGE"])
@@ -463,7 +482,7 @@ final class PhotoEditorEngineTests: XCTestCase {
         let pro3Payload = GeminiCloudEngine.buildRequestPayload(
             base64JPEG: "QUJD",
             aspectRatio: "16:9",
-            options: GeminiRestoreOptions(model: .pro3, fidelity: 0.2, imageSize: .k4)
+            options: GeminiRestoreOptions(model: pro3, fidelity: 0.2, imageSize: .k4)
         )
         let cfgPro3 = try XCTUnwrap((pro3Payload["generationConfig"] as? [String: Any])?["imageConfig"] as? [String: Any])
         XCTAssertEqual(cfgPro3["imageSize"] as? String, "4K")
@@ -471,11 +490,20 @@ final class PhotoEditorEngineTests: XCTestCase {
         let flash25Payload = GeminiCloudEngine.buildRequestPayload(
             base64JPEG: "QUJD",
             aspectRatio: "1:1",
-            options: GeminiRestoreOptions(model: .flash25, fidelity: 0.5, imageSize: .k2)
+            options: GeminiRestoreOptions(model: flash25, fidelity: 0.5, imageSize: .k2)
         )
         let cfg25 = try XCTUnwrap((flash25Payload["generationConfig"] as? [String: Any])?["imageConfig"] as? [String: Any])
         XCTAssertEqual(cfg25["aspectRatio"] as? String, "1:1")
         XCTAssertNil(cfg25["imageSize"])
+
+        let fallbackNoConfigPayload = GeminiCloudEngine.buildRequestPayload(
+            base64JPEG: "QUJD",
+            aspectRatio: "1:1",
+            options: GeminiRestoreOptions(model: flash31, fidelity: 0.5, imageSize: .k2),
+            includeImageConfig: false
+        )
+        let fallbackGen = try XCTUnwrap(fallbackNoConfigPayload["generationConfig"] as? [String: Any])
+        XCTAssertNil(fallbackGen["imageConfig"])
 
         let sampleBytes = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
         let base64 = sampleBytes.base64EncodedString()
@@ -523,6 +551,87 @@ final class PhotoEditorEngineTests: XCTestCase {
         XCTAssertEqual(GeminiCloudEngine.extractAPIError(from: Data(), statusCode: 429), .quotaExceeded)
         XCTAssertEqual(GeminiCloudEngine.extractAPIError(from: Data(), statusCode: 403), .unauthorized)
         XCTAssertEqual(AIEnhanceMode.allCases.count, 3)
+    }
+
+    func testGeminiListModelsParsingFilteringAndSorting() throws {
+        let jsonData = Data("""
+        {
+          "models": [
+            {
+              "name": "models/imagen-3.0-generate-002",
+              "displayName": "Imagen 3",
+              "description": "Image generation",
+              "supportedGenerationMethods": ["predict"]
+            },
+            {
+              "name": "models/text-embedding-004",
+              "displayName": "Embedding 004",
+              "supportedGenerationMethods": ["embedContent"]
+            },
+            {
+              "name": "models/gemini-2.5-flash-tts",
+              "displayName": "Gemini 2.5 Flash TTS",
+              "supportedGenerationMethods": ["generateContent"]
+            },
+            {
+              "name": "models/gemini-2.5-flash",
+              "displayName": "Gemini 2.5 Flash",
+              "description": "Fast multimodal model",
+              "supportedGenerationMethods": ["generateContent", "countTokens"]
+            },
+            {
+              "name": "models/gemini-2.5-flash-image",
+              "displayName": "Gemini 2.5 Flash Image",
+              "description": "Native image generation",
+              "supportedGenerationMethods": ["generateContent"]
+            },
+            {
+              "name": "models/gemini-3-pro-image-preview",
+              "displayName": "Gemini 3 Pro Image Preview",
+              "description": "Pro image editing",
+              "supportedGenerationMethods": ["generateContent"]
+            },
+            {
+              "name": "models/gemini-3.1-flash-image-preview",
+              "displayName": "Gemini 3.1 Flash Image Preview",
+              "description": "Fast image editing",
+              "supportedGenerationMethods": ["generateContent"]
+            },
+            {
+              "name": "models/gemini-4.0-pro-image-preview",
+              "displayName": "Gemini 4.0 Pro Image Preview",
+              "description": "Future image editing",
+              "supportedGenerationMethods": ["generateContent"]
+            }
+          ],
+          "nextPageToken": "tok2"
+        }
+        """.utf8)
+
+        let page = try GeminiCloudEngine.parseModelsPage(from: jsonData)
+        XCTAssertEqual(page.nextPageToken, "tok2")
+
+        let sorted = GeminiCloudEngine.sortModels(page.models + page.models)
+        let ids = sorted.map(\.id)
+        XCTAssertEqual(ids, [
+            "gemini-4.0-pro-image-preview",
+            "gemini-3.1-flash-image-preview",
+            "gemini-3-pro-image-preview",
+            "gemini-2.5-flash-image",
+            "gemini-2.5-flash"
+        ])
+
+        XCTAssertFalse(ids.contains("imagen-3.0-generate-002"))
+        XCTAssertFalse(ids.contains("text-embedding-004"))
+        XCTAssertFalse(ids.contains("gemini-2.5-flash-tts"))
+
+        XCTAssertTrue(sorted[0].supportsImageSize)
+        XCTAssertTrue(sorted[1].supportsImageSize)
+        XCTAssertTrue(sorted[2].supportsImageSize)
+        XCTAssertFalse(sorted[3].supportsImageSize)
+        XCTAssertFalse(sorted[4].supportsImageSize)
+        XCTAssertTrue(sorted[0].isRecommendedImageModel)
+        XCTAssertFalse(sorted[4].isRecommendedImageModel)
     }
 
     func testKeychainTokenMaskingAndValidation() {

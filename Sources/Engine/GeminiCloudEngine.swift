@@ -2,42 +2,47 @@ import CoreImage
 import Foundation
 import UIKit
 
-enum GeminiImageModel: String, CaseIterable, Identifiable, Codable, Sendable {
-    case flash31 = "gemini-3.1-flash-image-preview"
-    case pro3 = "gemini-3-pro-image-preview"
-    case flash25 = "gemini-2.5-flash-image"
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .flash31: return "Gemini 3.1 Flash Image (Khuyên dùng)"
-        case .pro3: return "Gemini 3 Pro Image (Chất lượng cao)"
-        case .flash25: return "Gemini 2.5 Flash Image (Ổn định)"
-        }
-    }
+struct GeminiModelInfo: Identifiable, Codable, Equatable, Hashable, Sendable {
+    let id: String
+    let displayName: String
+    let description: String
+    let isRecommendedImageModel: Bool
 
     var shortTitle: String {
-        switch self {
-        case .flash31: return "Gemini 3.1 Flash"
-        case .pro3: return "Gemini 3 Pro"
-        case .flash25: return "Gemini 2.5 Flash"
-        }
+        displayName.isEmpty ? id : displayName
     }
 
-    var subtitle: String {
-        switch self {
-        case .flash31: return "Thế hệ mới, làm nét toàn ảnh nhanh và sắc nét"
-        case .pro3: return "Tái tạo chi tiết tối đa cho ảnh mờ nặng"
-        case .flash25: return "Xử lý nhanh, tiết kiệm hạn mức API"
-        }
+    var versionComponents: (major: Int, minor: Int) {
+        Self.extractVersion(from: id)
     }
 
     var supportsImageSize: Bool {
-        switch self {
-        case .flash31, .pro3: return true
-        case .flash25: return false
+        guard isRecommendedImageModel else { return false }
+        let version = versionComponents
+        if version.major >= 3 {
+            return true
         }
+        return id.lowercased().contains("nano-banana")
+    }
+
+    static func extractVersion(from modelID: String) -> (major: Int, minor: Int) {
+        let lower = modelID.lowercased()
+        if let regex = try? NSRegularExpression(pattern: #"gemini-(\d+)(?:\.(\d+))?"#),
+           let match = regex.firstMatch(in: lower, range: NSRange(lower.startIndex..., in: lower)),
+           let majorRange = Range(match.range(at: 1), in: lower),
+           let major = Int(lower[majorRange]) {
+            var minor = 0
+            if match.range(at: 2).location != NSNotFound,
+               let minorRange = Range(match.range(at: 2), in: lower),
+               let parsedMinor = Int(lower[minorRange]) {
+                minor = parsedMinor
+            }
+            return (major, minor)
+        }
+        if lower.contains("nano-banana") {
+            return (3, 0)
+        }
+        return (0, 0)
     }
 }
 
@@ -51,7 +56,7 @@ enum GeminiImageSize: String, CaseIterable, Identifiable, Codable, Sendable {
 }
 
 struct GeminiRestoreOptions: Equatable, Sendable {
-    var model: GeminiImageModel = .flash31
+    var model: GeminiModelInfo
     var fidelity: Double = 0.5
     var imageSize: GeminiImageSize = .k2
 }
@@ -103,6 +108,21 @@ final class GeminiCloudEngine: @unchecked Sendable {
     static let apiBase = "https://generativelanguage.googleapis.com/v1beta/models"
     static let maxUploadDimension: CGFloat = 1600.0
     static let maxOutputDimension: CGFloat = 4096.0
+    static let maxModelPages = 5
+
+    private static let excludedModelKeywords = [
+        "embedding",
+        "-tts",
+        "audio",
+        "live",
+        "aqa",
+        "bison",
+        "gecko",
+        "veo",
+        "lyria",
+        "robotics",
+        "computer-use"
+    ]
 
     private static let supportedAspectRatios: [(label: String, value: Double)] = [
         ("1:1", 1.0),
@@ -119,7 +139,154 @@ final class GeminiCloudEngine: @unchecked Sendable {
     private let ciContext = CIContext(options: [.cacheIntermediates: false])
     private let srgb = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
 
-    // MARK: Pure helpers (unit-testable)
+    // MARK: Model discovery (unit-testable)
+
+    static func parseModelsPage(from data: Data) throws -> (models: [GeminiModelInfo], nextPageToken: String?) {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw GeminiCloudError.invalidResponse
+        }
+
+        let rawModels = json["models"] as? [[String: Any]] ?? []
+        let nextPageToken = (json["nextPageToken"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let validNext = (nextPageToken?.isEmpty == false) ? nextPageToken : nil
+
+        var parsed: [GeminiModelInfo] = []
+        for entry in rawModels {
+            guard let rawName = entry["name"] as? String else { continue }
+            let methods = entry["supportedGenerationMethods"] as? [String] ?? []
+            guard methods.contains("generateContent") else { continue }
+
+            let id = rawName.hasPrefix("models/") ? String(rawName.dropFirst(7)) : rawName
+            let trimmedID = id.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmedID.isEmpty else { continue }
+
+            let lowerID = trimmedID.lowercased()
+            if excludedModelKeywords.contains(where: { lowerID.contains($0) }) {
+                continue
+            }
+
+            let displayName = (entry["displayName"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let description = (entry["description"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let lowerText = (displayName + " " + description).lowercased()
+
+            let isImage = lowerID.contains("image")
+                || lowerID.contains("nano-banana")
+                || lowerText.contains("image generation")
+                || lowerText.contains("image editing")
+                || lowerText.contains("generate images")
+                || lowerText.contains("nano banana")
+
+            parsed.append(
+                GeminiModelInfo(
+                    id: trimmedID,
+                    displayName: displayName.isEmpty ? trimmedID : displayName,
+                    description: description,
+                    isRecommendedImageModel: isImage
+                )
+            )
+        }
+
+        return (parsed, validNext)
+    }
+
+    static func sortModels(_ models: [GeminiModelInfo]) -> [GeminiModelInfo] {
+        var seen = Set<String>()
+        let unique = models.filter { seen.insert($0.id).inserted }
+        return unique.sorted { lhs, rhs in
+            if lhs.isRecommendedImageModel != rhs.isRecommendedImageModel {
+                return lhs.isRecommendedImageModel && !rhs.isRecommendedImageModel
+            }
+
+            let lv = lhs.versionComponents
+            let rv = rhs.versionComponents
+            if lv.major != rv.major {
+                return lv.major > rv.major
+            }
+            if lv.minor != rv.minor {
+                return lv.minor > rv.minor
+            }
+
+            let lTier = tierRank(lhs.id)
+            let rTier = tierRank(rhs.id)
+            if lTier != rTier {
+                return lTier > rTier
+            }
+
+            let lExp = lhs.id.lowercased().contains("exp")
+            let rExp = rhs.id.lowercased().contains("exp")
+            if lExp != rExp {
+                return !lExp && rExp
+            }
+
+            return lhs.id < rhs.id
+        }
+    }
+
+    private static func tierRank(_ modelID: String) -> Int {
+        let lower = modelID.lowercased()
+        if lower.contains("pro") { return 3 }
+        if lower.contains("flash-lite") { return 1 }
+        if lower.contains("flash") { return 2 }
+        return 0
+    }
+
+    func fetchAvailableModels(apiKey: String) async throws -> [GeminiModelInfo] {
+        let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedKey.isEmpty else {
+            throw GeminiCloudError.missingAPIKey
+        }
+
+        var collected: [GeminiModelInfo] = []
+        var pageToken: String?
+
+        for _ in 0..<Self.maxModelPages {
+            try Task.checkCancellation()
+
+            var components = URLComponents(string: Self.apiBase)
+            var queryItems = [URLQueryItem(name: "pageSize", value: "100")]
+            if let pageToken, !pageToken.isEmpty {
+                queryItems.append(URLQueryItem(name: "pageToken", value: pageToken))
+            }
+            components?.queryItems = queryItems
+
+            guard let url = components?.url else {
+                throw GeminiCloudError.invalidResponse
+            }
+
+            var request = URLRequest(url: url)
+            request.httpMethod = "GET"
+            request.timeoutInterval = 30
+            request.setValue(trimmedKey, forHTTPHeaderField: "x-goog-api-key")
+
+            let (data, response): (Data, URLResponse)
+            do {
+                (data, response) = try await URLSession.shared.data(for: request)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                if (error as NSError).code == NSURLErrorCancelled {
+                    throw CancellationError()
+                }
+                throw GeminiCloudError.networkError(error.localizedDescription)
+            }
+
+            guard let http = response as? HTTPURLResponse else {
+                throw GeminiCloudError.invalidResponse
+            }
+            guard (200...299).contains(http.statusCode) else {
+                throw Self.extractAPIError(from: data, statusCode: http.statusCode)
+            }
+
+            let page = try Self.parseModelsPage(from: data)
+            collected.append(contentsOf: page.models)
+            guard let next = page.nextPageToken else { break }
+            pageToken = next
+        }
+
+        return Self.sortModels(collected)
+    }
+
+    // MARK: Pure payload helpers (unit-testable)
 
     static func closestAspectRatio(for size: CGSize) -> String {
         guard size.width > 0, size.height > 0 else { return "1:1" }
@@ -162,14 +329,24 @@ final class GeminiCloudEngine: @unchecked Sendable {
     static func buildRequestPayload(
         base64JPEG: String,
         aspectRatio: String,
-        options: GeminiRestoreOptions
+        options: GeminiRestoreOptions,
+        includeImageConfig: Bool = true,
+        includeImageSize: Bool? = nil
     ) -> [String: Any] {
         let prompt = restorationPrompt(fidelity: options.fidelity)
-        var imageConfig: [String: Any] = [
-            "aspectRatio": aspectRatio
+        var generationConfig: [String: Any] = [
+            "responseModalities": ["TEXT", "IMAGE"]
         ]
-        if options.model.supportsImageSize {
-            imageConfig["imageSize"] = options.imageSize.rawValue
+
+        if includeImageConfig {
+            var imageConfig: [String: Any] = [
+                "aspectRatio": aspectRatio
+            ]
+            let useImageSize = includeImageSize ?? options.model.supportsImageSize
+            if useImageSize {
+                imageConfig["imageSize"] = options.imageSize.rawValue
+            }
+            generationConfig["imageConfig"] = imageConfig
         }
 
         return [
@@ -187,10 +364,7 @@ final class GeminiCloudEngine: @unchecked Sendable {
                     ]
                 ]
             ],
-            "generationConfig": [
-                "responseModalities": ["TEXT", "IMAGE"],
-                "imageConfig": imageConfig
-            ]
+            "generationConfig": generationConfig
         ]
     }
 
@@ -288,40 +462,76 @@ final class GeminiCloudEngine: @unchecked Sendable {
 
         try Task.checkCancellation()
 
-        guard let endpoint = URL(string: "\(Self.apiBase)/\(options.model.rawValue):generateContent") else {
+        let rawID = options.model.id
+        let cleanID = rawID.hasPrefix("models/") ? String(rawID.dropFirst(7)) : rawID
+        guard let endpoint = URL(string: "\(Self.apiBase)/\(cleanID):generateContent") else {
             throw GeminiCloudError.invalidResponse
         }
-
-        var request = URLRequest(url: endpoint)
-        request.httpMethod = "POST"
-        request.timeoutInterval = 120
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue(trimmedKey, forHTTPHeaderField: "x-goog-api-key")
-        let payload = Self.buildRequestPayload(base64JPEG: base64, aspectRatio: aspectRatio, options: options)
-        request.httpBody = try JSONSerialization.data(withJSONObject: payload)
 
         onProgress(0.15, "Đang gửi ảnh tới \(options.model.shortTitle)...")
 
-        let data: Data
-        let response: URLResponse
-        do {
-            (data, response) = try await URLSession.shared.data(for: request)
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            if (error as NSError).code == NSURLErrorCancelled {
+        var includeConfig = true
+        var includeSize = options.model.supportsImageSize
+        var responseData: Data?
+
+        for attempt in 0..<3 {
+            let payload = Self.buildRequestPayload(
+                base64JPEG: base64,
+                aspectRatio: aspectRatio,
+                options: options,
+                includeImageConfig: includeConfig,
+                includeImageSize: includeSize
+            )
+
+            var request = URLRequest(url: endpoint)
+            request.httpMethod = "POST"
+            request.timeoutInterval = 120
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue(trimmedKey, forHTTPHeaderField: "x-goog-api-key")
+            request.httpBody = try JSONSerialization.data(withJSONObject: payload)
+
+            let (data, response): (Data, URLResponse)
+            do {
+                (data, response) = try await URLSession.shared.data(for: request)
+            } catch is CancellationError {
                 throw CancellationError()
+            } catch {
+                if (error as NSError).code == NSURLErrorCancelled {
+                    throw CancellationError()
+                }
+                throw GeminiCloudError.networkError(error.localizedDescription)
             }
-            throw GeminiCloudError.networkError(error.localizedDescription)
+
+            try Task.checkCancellation()
+
+            guard let http = response as? HTTPURLResponse else {
+                throw GeminiCloudError.invalidResponse
+            }
+
+            if (200...299).contains(http.statusCode) {
+                responseData = data
+                break
+            }
+
+            let parsedError = Self.extractAPIError(from: data, statusCode: http.statusCode)
+            if http.statusCode == 400,
+               attempt < 2,
+               case .apiError(let detail) = parsedError,
+               Self.isImageConfigRejection(detail) {
+                if includeSize {
+                    includeSize = false
+                    continue
+                }
+                if includeConfig {
+                    includeConfig = false
+                    continue
+                }
+            }
+            throw parsedError
         }
 
-        try Task.checkCancellation()
-
-        guard let http = response as? HTTPURLResponse else {
+        guard let data = responseData else {
             throw GeminiCloudError.invalidResponse
-        }
-        guard (200...299).contains(http.statusCode) else {
-            throw Self.extractAPIError(from: data, statusCode: http.statusCode)
         }
 
         onProgress(0.85, "Đang giải mã ảnh kết quả...")
@@ -333,6 +543,16 @@ final class GeminiCloudEngine: @unchecked Sendable {
 
         onProgress(1.0, "Hoàn tất.")
         return clampOutput(normalizeOrigin(of: decoded))
+    }
+
+    private static func isImageConfigRejection(_ message: String) -> Bool {
+        let lower = message.lowercased()
+        return lower.contains("imagesize")
+            || lower.contains("image_size")
+            || lower.contains("imageconfig")
+            || lower.contains("image_config")
+            || lower.contains("aspectratio")
+            || lower.contains("aspect_ratio")
     }
 
     // MARK: Image helpers

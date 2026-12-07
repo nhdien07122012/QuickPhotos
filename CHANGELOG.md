@@ -2,6 +2,22 @@
 
 Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại đây theo quy tắc bắt buộc trong `AGENTS.md`.
 
+## [v1.6.0] - Build 11 - 2026-12-07
+
+- Commit: `PENDING_SHA`
+- GitHub Actions Run: `#PENDING_RUN` (pending)
+- Mục tiêu thay đổi tóm tắt: Nâng cấp tab `AI Đám mây` (Google Gemini) để tự động tải và hiển thị danh sách mô hình mới nhất hiện có trên chính tài khoản/khóa API đang dùng qua endpoint `GET /v1beta/models` thay vì danh sách cố định, tự lọc các mô hình ảnh và sắp xếp theo phiên bản giảm dần (hỗ trợ nút tải lại, chuyển đổi hiện toàn bộ mô hình, và tự thử lại khi mô hình không nhận tham số `imageSize`/`imageConfig`).
+- Chi tiết kỹ thuật các file đã chỉnh sửa:
+  - `Sources/Engine/GeminiCloudEngine.swift`: Thay enum cố định bằng struct `GeminiModelInfo` động; bổ sung `parseModelsPage(from:)`, `sortModels(_:)`, `fetchAvailableModels(apiKey:)` phân trang tới 100 mô hình/trang; bổ sung cơ chế fallback `imageSize` -> bỏ `imageConfig` khi gặp lỗi `400` không tương thích tham số.
+  - `Sources/ViewModels/EditorViewModel.swift`, `Sources/Views/Components/EnhancePanelView.swift`: Thêm trạng thái tải mô hình tài khoản (`loadGeminiModels`), lưu lựa chọn `selectedGeminiModelID` vào `UserDefaults`, tự tải danh sách ngay khi mở tab hoặc sau khi lưu khóa API, hiển thị danh sách mô hình ảnh mới nhất kèm công tắc hiện tất cả mô hình hỗ trợ `generateContent`.
+  - `Tests/PhotoEditorEngineTests.swift`: Cập nhật `testGeminiCloudPayloadAndResponseParsing` cho `GeminiModelInfo` và thêm `testGeminiListModelsParsingFilteringAndSorting`.
+  - `Sources/App/AppVersion.swift`, `project.yml`: Giữ phiên bản UI `v1.6` (`1.6.0`) và tăng `BUILD_NUMBER` lên Build 11.
+- Lệnh hoàn tác mẫu:
+
+```bash
+git revert PENDING_SHA --no-edit
+```
+
 ## [v1.6.0] - Build 10 - 2026-12-07
 
 - Commit: `c1b6fa552961473d91d2f20467c16c320f9b72e8`

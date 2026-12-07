@@ -113,11 +113,38 @@ final class EditorViewModel {
     var faceRestoreStrength: Double = 0.85
     var combineFaceWithUpscale = false
 
-    var geminiModel: GeminiImageModel = .flash31
+    var availableGeminiModels: [GeminiModelInfo] = []
+    var selectedGeminiModelID: String = UserDefaults.standard.string(forKey: "QuickPhotos.selectedGeminiModelID") ?? ""
+    var showAllGeminiModels = false
+    var isLoadingGeminiModels = false
+    var geminiModelsError: String?
     var cloudFidelity: Double = 0.5
     var geminiImageSize: GeminiImageSize = .k2
     var hasGeminiAPIKey = false
     var maskedGeminiAPIKey = ""
+
+    var displayedGeminiModels: [GeminiModelInfo] {
+        if showAllGeminiModels {
+            return availableGeminiModels
+        }
+        let imageOnly = availableGeminiModels.filter(\.isRecommendedImageModel)
+        return imageOnly.isEmpty ? availableGeminiModels : imageOnly
+    }
+
+    var selectedGeminiModel: GeminiModelInfo? {
+        if let matched = displayedGeminiModels.first(where: { $0.id == selectedGeminiModelID }) {
+            return matched
+        }
+        if let anyMatch = availableGeminiModels.first(where: { $0.id == selectedGeminiModelID }) {
+            return anyMatch
+        }
+        return displayedGeminiModels.first
+    }
+
+    var hasNonImageModelsHidden: Bool {
+        availableGeminiModels.contains { !$0.isRecommendedImageModel }
+            && availableGeminiModels.contains { $0.isRecommendedImageModel }
+    }
 
     var isExporting = false
     var statusBanner: StatusBanner?
@@ -136,6 +163,7 @@ final class EditorViewModel {
 
     private var renderTask: Task<Void, Never>?
     private var upscaleTask: Task<Void, Never>?
+    private var geminiModelsTask: Task<Void, Never>?
     private var gfpganDownloadTask: Task<Void, Never>?
     private var thumbnailTask: Task<Void, Never>?
     private var bannerTask: Task<Void, Never>?
@@ -592,15 +620,70 @@ final class EditorViewModel {
             try KeychainTokenStore.shared.saveToken(token)
             refreshGeminiAPIKeyStatus()
             showBanner("Đã lưu khóa API Google Gemini vào Keychain.", style: .success)
+            loadGeminiModels(force: true)
         } catch {
             showBanner(error.localizedDescription, style: .error)
         }
     }
 
     func clearGeminiAPIKey() {
+        geminiModelsTask?.cancel()
         KeychainTokenStore.shared.deleteToken()
+        availableGeminiModels = []
+        geminiModelsError = nil
+        isLoadingGeminiModels = false
+        selectedGeminiModelID = ""
+        UserDefaults.standard.removeObject(forKey: "QuickPhotos.selectedGeminiModelID")
         refreshGeminiAPIKeyStatus()
         showBanner("Đã xóa khóa API Google Gemini.", style: .info)
+    }
+
+    func selectGeminiModel(_ model: GeminiModelInfo) {
+        selectedGeminiModelID = model.id
+        UserDefaults.standard.set(model.id, forKey: "QuickPhotos.selectedGeminiModelID")
+    }
+
+    func loadGeminiModels(force: Bool = false) {
+        guard let apiKey = KeychainTokenStore.shared.loadToken(), !apiKey.isEmpty else {
+            availableGeminiModels = []
+            geminiModelsError = nil
+            isLoadingGeminiModels = false
+            return
+        }
+        if isLoadingGeminiModels && !force {
+            return
+        }
+        if !force && !availableGeminiModels.isEmpty {
+            return
+        }
+
+        isLoadingGeminiModels = true
+        geminiModelsError = nil
+        geminiModelsTask?.cancel()
+        geminiModelsTask = Task.detached(priority: .userInitiated) {
+            do {
+                let models = try await GeminiCloudEngine.shared.fetchAvailableModels(apiKey: apiKey)
+                if Task.isCancelled { return }
+                await MainActor.run {
+                    self.availableGeminiModels = models
+                    self.isLoadingGeminiModels = false
+                    self.geminiModelsError = models.isEmpty
+                        ? "Không tìm thấy mô hình tạo nội dung nào trên tài khoản này."
+                        : nil
+                    if !models.contains(where: { $0.id == self.selectedGeminiModelID }) {
+                        if let preferred = self.displayedGeminiModels.first ?? models.first {
+                            self.selectGeminiModel(preferred)
+                        }
+                    }
+                }
+            } catch {
+                if error is CancellationError { return }
+                await MainActor.run {
+                    self.isLoadingGeminiModels = false
+                    self.geminiModelsError = error.localizedDescription
+                }
+            }
+        }
     }
 
     func runCloudAIRestore() {
@@ -610,9 +693,13 @@ final class EditorViewModel {
             showBanner(GeminiCloudError.missingAPIKey.localizedDescription, style: .error)
             return
         }
+        guard let selectedModel = selectedGeminiModel else {
+            showBanner("Hãy tải và chọn một mô hình Gemini trước khi chạy.", style: .error)
+            return
+        }
 
         let options = GeminiRestoreOptions(
-            model: geminiModel,
+            model: selectedModel,
             fidelity: cloudFidelity,
             imageSize: geminiImageSize
         )
