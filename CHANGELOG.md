@@ -4,8 +4,8 @@ Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại
 
 ## [v1.6.0] - Build 10 - 2026-12-07
 
-- Commit: `PENDING_SHA`
-- GitHub Actions Run: `#PENDING_RUN` (pending)
+- Commit: `c1b6fa552961473d91d2f20467c16c320f9b72e8`
+- GitHub Actions Run: `#47739433326` (success)
 - Mục tiêu thay đổi tóm tắt: Thay thế hoàn toàn nhà cung cấp Replicate trong chế độ `AI Đám mây` (`Nâng cao -> Siêu nét`) bằng Google Gemini Image API (`gemini-3.1-flash-image-preview`, `gemini-3-pro-image-preview`, `gemini-2.5-flash-image`) sử dụng khóa API từ Google AI Studio; giữ nguyên 100% chế độ `Khuôn mặt` (GFPGAN v1.4 CoreML ngoại tuyến), `Tăng nét` (Real-ESRGAN x4plus) và mọi tính năng khác.
 - Chi tiết kỹ thuật các file đã chỉnh sửa:
   - `Sources/Engine/ReplicateCloudEngine.swift` (đã xóa), `Sources/Engine/GeminiCloudEngine.swift` (mới): Gọi REST API `generativelanguage.googleapis.com/v1beta/models/{model}:generateContent` với header `x-goog-api-key`, tự chọn `aspectRatio` gần nhất, cấu hình `imageSize` (`1K`/`2K`/`4K` cho dòng Gemini 3), ánh xạ chi tiết lỗi khóa API/hạn mức/bộ lọc an toàn sang Tiếng Việt và giải mã ảnh trả về.
@@ -16,7 +16,7 @@ Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại
 - Lệnh hoàn tác mẫu:
 
 ```bash
-git revert PENDING_SHA --no-edit
+git revert c1b6fa552961473d91d2f20467c16c320f9b72e8 --no-edit
 ```
 
 ## [v1.6.0] - Build 9 - 2026-12-07
