@@ -4,8 +4,8 @@ Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại
 
 ## [v1.5.0] - Build 8 - 2026-12-07
 
-- Commit: pending
-- GitHub Actions Run: pending
+- Commit: `420c8c0714e0cc32c56f7229179558da7516b238`
+- GitHub Actions Run: `#47729733052` (success)
 - Mục tiêu thay đổi tóm tắt: Thay thế hoàn toàn bộ lọc Siêu nét kiểu chỉnh màu của Build 7 bằng AI Tái tạo điểm ảnh thực sự (`RealESRGAN-x4plus` CoreML) chạy ngoại tuyến trên iPhone, hỗ trợ phóng đại tái tạo chi tiết 2x / 4x theo cơ chế chia mảnh (tiling 256x256), thanh tiến trình + nút Hủy và nhấn giữ so sánh Trước/Sau AI.
 - Chi tiết kỹ thuật các file đã chỉnh sửa:
   - `.github/workflows/build-ipa.yml`, `project.yml`, `.gitignore`: Cấu hình CI tự động tải `RealESRGAN-x4plus.mlpackage.zip`, biên dịch bằng `xcrun coremlcompiler compile` thành `RealESRGAN-x4plus.mlmodelc` và nhúng vào app bundle mà không làm phình repo Git.
@@ -17,7 +17,7 @@ Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại
 - Lệnh hoàn tác mẫu:
 
 ```bash
-git revert <commit_sha> --no-edit
+git revert 420c8c0714e0cc32c56f7229179558da7516b238 --no-edit
 ```
 
 ## [v1.4.0] - Build 7 - 2026-12-06
