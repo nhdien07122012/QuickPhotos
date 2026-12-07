@@ -311,76 +311,44 @@ final class PhotoEditorEngineTests: XCTestCase {
         XCTAssertGreaterThan(subjectPixel.r, bgPixel.r)
     }
 
-    func testEnhanceCodableDefaultsAndSubTabs() throws {
+    func testAIUpscaleTargetSizeAndSubTabs() {
         XCTAssertEqual(AdvancedSubTab.allCases.count, 4)
         XCTAssertEqual(AdvancedSubTab.allCases.last, .enhance)
 
-        let legacyJSON = """
-        {"exposure":0.25}
-        """.data(using: .utf8)!
-        let decoded = try JSONDecoder().decode(EditParameters.self, from: legacyJSON)
-        XCTAssertTrue(decoded.enhance.isIdentity)
-        XCTAssertEqual(decoded.enhance.matchedPreset, .off)
-    }
+        let size2x = NeuralUpscalerEngine.targetOutputSize(for: CGSize(width: 800, height: 600), factor: .x2)
+        XCTAssertEqual(Int(size2x.width), 1600)
+        XCTAssertEqual(Int(size2x.height), 1200)
 
-    func testEnhanceDeblurIncreasesEdgeContrast() throws {
-        let rect = CGRect(x: 0, y: 0, width: 100, height: 100)
-        let darkLeft = CIImage(color: CIColor(red: 0.35, green: 0.35, blue: 0.35, alpha: 1.0))
-            .cropped(to: CGRect(x: 0, y: 0, width: 50, height: 100))
-        let brightRight = CIImage(color: CIColor(red: 0.65, green: 0.65, blue: 0.65, alpha: 1.0))
-            .cropped(to: CGRect(x: 50, y: 0, width: 50, height: 100))
-        let edgeImage = brightRight.composited(over: darkLeft).cropped(to: rect)
+        let size4x = NeuralUpscalerEngine.targetOutputSize(for: CGSize(width: 500, height: 400), factor: .x4)
+        XCTAssertEqual(Int(size4x.width), 2000)
+        XCTAssertEqual(Int(size4x.height), 1600)
 
-        let baseCG = try XCTUnwrap(engine.renderCGImage(from: edgeImage, parameters: .identity))
-        let baseLeft = sampleRGBA(in: baseCG, x: 49, y: 50)
-        let baseRight = sampleRGBA(in: baseCG, x: 50, y: 50)
-        let baseDiff = Int(baseRight.r) - Int(baseLeft.r)
-
-        var params = EditParameters()
-        params.enhance = .medium
-        let enhancedCG = try XCTUnwrap(engine.renderCGImage(from: edgeImage, parameters: params))
-        let enhLeft = sampleRGBA(in: enhancedCG, x: 49, y: 50)
-        let enhRight = sampleRGBA(in: enhancedCG, x: 50, y: 50)
-        let enhDiff = Int(enhRight.r) - Int(enhLeft.r)
-
-        XCTAssertGreaterThanOrEqual(enhDiff, baseDiff)
-    }
-
-    func testEnhanceUpscale2xDoublesSmallImageAndRespectsCap() throws {
-        let small = makeSolidCIImage(red: 0.4, green: 0.5, blue: 0.6, width: 100, height: 80)
-        var params = EditParameters()
-        params.enhance.deblur = 0.5
-        params.enhance.upscale2x = true
-
-        let previewCG = try XCTUnwrap(engine.renderCGImage(from: small, parameters: params, allowUpscale: false))
-        XCTAssertEqual(previewCG.width, 100)
-        XCTAssertEqual(previewCG.height, 80)
-
-        let upscaledCG = try XCTUnwrap(engine.renderCGImage(from: small, parameters: params, allowUpscale: true))
-        XCTAssertEqual(upscaledCG.width, 200)
-        XCTAssertEqual(upscaledCG.height, 160)
-
-        let capped = PhotoEditorEngine.targetUpscaledSize(for: CGSize(width: 3000, height: 2000), upscale2x: true)
+        let capped = NeuralUpscalerEngine.targetOutputSize(for: CGSize(width: 2000, height: 1500), factor: .x4)
         XCTAssertEqual(Int(capped.width), 4096)
+        XCTAssertEqual(Int(capped.height), 3072)
     }
 
-    func testExportImageDataAppliesUpscale2x() throws {
-        let small = makeSolidCIImage(red: 0.3, green: 0.5, blue: 0.7, width: 80, height: 60)
-        var params = EditParameters()
-        params.enhance = .strong
-
-        let exported = try XCTUnwrap(
-            engine.exportImageData(
-                from: small,
-                parameters: params,
-                originalMetadata: nil,
-                format: .jpeg,
-                quality: 0.9
-            )
+    func testRealESRGANCoreMLModelLoadsAndUpscales() throws {
+        XCTAssertTrue(
+            NeuralUpscalerEngine.shared.isModelAvailable,
+            "RealESRGAN-x4plus.mlmodelc phải có mặt trong QuickPhotos.app bundle"
         )
-        let uiImage = try XCTUnwrap(UIImage(data: exported.data))
-        XCTAssertEqual(Int(uiImage.size.width), 160)
-        XCTAssertEqual(Int(uiImage.size.height), 120)
+
+        let small = makeSolidCIImage(red: 0.45, green: 0.65, blue: 0.85, width: 64, height: 64)
+        var reportedProgress = false
+        let upscaledCI = try NeuralUpscalerEngine.shared.upscale(ciImage: small, factor: .x2) { completed, total in
+            if total > 0 && completed == total {
+                reportedProgress = true
+            }
+        }
+
+        XCTAssertTrue(reportedProgress)
+        XCTAssertEqual(Int(upscaledCI.extent.width.rounded()), 128)
+        XCTAssertEqual(Int(upscaledCI.extent.height.rounded()), 128)
+
+        let rendered = try XCTUnwrap(engine.renderCGImage(from: upscaledCI, parameters: .identity))
+        let pixel = sampleRGBA(in: rendered, x: 64, y: 64)
+        XCTAssertGreaterThan(pixel.b, pixel.r)
     }
 
     private func makeCenteredMask(width: Int, height: Int, boxSize: Int) -> CIImage {

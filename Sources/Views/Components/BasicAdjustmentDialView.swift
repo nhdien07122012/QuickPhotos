@@ -4,9 +4,10 @@ import SwiftUI
 struct BasicAdjustmentDialView: View {
     @Binding var selectedControl: AdjustmentControl
     let parameters: EditParameters
-    var isEnhanceActive: Bool = false
+    var isAIUpscaleApplied: Bool = false
+    var isRunningAIUpscale: Bool = false
     let onAutoEnhance: () -> Void
-    var onToggleQuickEnhance: () -> Void = {}
+    var onQuickAIUpscale: () -> Void = {}
     let onEditingChanged: (Bool) -> Void
     let onValueChanged: (AdjustmentControl, Double) -> Void
     let onResetControl: (AdjustmentControl) -> Void
@@ -78,30 +79,36 @@ struct BasicAdjustmentDialView: View {
     }
 
     private var quickEnhanceCircle: some View {
-        Button(action: onToggleQuickEnhance) {
+        Button(action: onQuickAIUpscale) {
             VStack(spacing: 5) {
                 ZStack {
                     Circle()
-                        .fill(isEnhanceActive ? Color.accentColor.opacity(0.18) : AppTheme.dialFill)
+                        .fill(isAIUpscaleApplied ? Color.accentColor.opacity(0.18) : AppTheme.dialFill)
                         .frame(width: 50, height: 50)
                     Circle()
                         .strokeBorder(
-                            isEnhanceActive ? Color.accentColor : AppTheme.dialBorder,
-                            lineWidth: isEnhanceActive ? 1.8 : 1.2
+                            isAIUpscaleApplied ? Color.accentColor : AppTheme.dialBorder,
+                            lineWidth: isAIUpscaleApplied ? 1.8 : 1.2
                         )
                         .frame(width: 50, height: 50)
-                    Image(systemName: "sparkles.rectangle.stack")
-                        .font(.system(size: 18, weight: .medium))
-                        .foregroundStyle(isEnhanceActive ? Color.accentColor : Color.primary)
+                    if isRunningAIUpscale {
+                        ProgressView()
+                            .controlSize(.small)
+                    } else {
+                        Image(systemName: "sparkles.rectangle.stack")
+                            .font(.system(size: 18, weight: .medium))
+                            .foregroundStyle(isAIUpscaleApplied ? Color.accentColor : Color.primary)
+                    }
                 }
-                Text("Siêu nét")
-                    .font(.system(size: 10, weight: isEnhanceActive ? .semibold : .medium))
-                    .foregroundStyle(isEnhanceActive ? Color.accentColor : Color.secondary)
+                Text("AI Nét")
+                    .font(.system(size: 10, weight: isAIUpscaleApplied ? .semibold : .medium))
+                    .foregroundStyle(isAIUpscaleApplied ? Color.accentColor : Color.secondary)
                     .lineLimit(1)
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Bật hoặc tắt Siêu nét")
+        .disabled(isRunningAIUpscale)
+        .accessibilityLabel("Tăng chất lượng ảnh bằng AI")
     }
 
     private func controlCircle(for control: AdjustmentControl) -> some View {

@@ -1,152 +1,156 @@
 import SwiftUI
 
 struct EnhancePanelView: View {
-    let enhance: PhotoEnhanceParameters
+    @Binding var selectedFactor: AIUpscaleFactor
     let originalSize: CGSize?
-    let onSelectPreset: (EnhancePresetLevel) -> Void
-    let onEditingChanged: (Bool) -> Void
-    let onUpdate: ((inout PhotoEnhanceParameters) -> Void) -> Void
-    let onReset: () -> Void
+    let upscaledSize: CGSize?
+    let isApplied: Bool
+    let isRunning: Bool
+    let progress: Double
+    let statusText: String
+    let isModelAvailable: Bool
+    let onRunAIUpscale: () -> Void
+    let onCancel: () -> Void
+    let onRevert: () -> Void
 
     var body: some View {
         VStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Label("Tăng chất lượng & Làm nét", systemImage: "sparkles.rectangle.stack")
-                        .font(.subheadline.weight(.semibold))
-                    Spacer()
-                    Button("Đặt lại") {
-                        onReset()
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Label("AI Tái tạo điểm ảnh", systemImage: "sparkles.rectangle.stack")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+
+                        Text("Real-ESRGAN x4plus · Xử lý ngoại tuyến trên iPhone")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
                     }
-                    .font(.caption.weight(.medium))
-                    .disabled(enhance.isIdentity)
+
+                    Spacer()
+
+                    if isApplied && !isRunning {
+                        Button("Hoàn nguyên", action: onRevert)
+                            .font(.caption.weight(.medium))
+                    }
                 }
 
                 LiquidGlassGroup(spacing: 8) {
                     HStack(spacing: 8) {
-                        ForEach(EnhancePresetLevel.allCases) { level in
-                            let isSelected = enhance.matchedPreset == level && (level != .off || enhance.isIdentity)
+                        ForEach(AIUpscaleFactor.allCases) { factor in
+                            let isSelected = selectedFactor == factor
                             Button {
-                                onSelectPreset(level)
+                                selectedFactor = factor
                             } label: {
-                                Text(level.title)
+                                Text(factor.title)
                                     .font(.caption.weight(isSelected ? .semibold : .medium))
                                     .foregroundStyle(isSelected ? Color.white : Color.primary)
                                     .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 9)
+                                    .padding(.vertical, 10)
                             }
                             .liquidGlassSurface(
                                 cornerRadius: 12,
                                 tint: isSelected ? Color.accentColor : nil,
                                 interactive: true
                             )
+                            .disabled(isRunning)
                         }
                     }
                 }
-            }
-            .padding(12)
-            .background(AppTheme.cardSurface(cornerRadius: 16))
 
-            VStack(spacing: 10) {
-                enhanceSliderRow(
-                    title: "Khử mờ đa tầng",
-                    value: enhance.deblur,
-                    onResetValue: 0.0
-                ) { newVal in
-                    onUpdate { $0.deblur = newVal }
-                }
-
-                enhanceSliderRow(
-                    title: "Khử nhiễu nén",
-                    value: enhance.artifactDenoise,
-                    onResetValue: 0.0
-                ) { newVal in
-                    onUpdate { $0.artifactDenoise = newVal }
-                }
-
-                enhanceSliderRow(
-                    title: "Chi tiết vi mô",
-                    value: enhance.microContrast,
-                    onResetValue: 0.0
-                ) { newVal in
-                    onUpdate { $0.microContrast = newVal }
+                HStack {
+                    Label("Kích thước dự kiến", systemImage: "arrow.up.left.and.arrow.down.right")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(expectedResolutionText)
+                        .font(.caption.monospacedDigit().weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
                 }
             }
             .padding(12)
             .background(AppTheme.cardSurface(cornerRadius: 16))
 
-            VStack(alignment: .leading, spacing: 8) {
-                Toggle(isOn: Binding(
-                    get: { enhance.upscale2x },
-                    set: { enabled in
-                        onEditingChanged(true)
-                        onUpdate { $0.upscale2x = enabled }
-                        onEditingChanged(false)
-                    }
-                )) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Label("Tăng độ phân giải 2x khi xuất ảnh", systemImage: "arrow.up.left.and.arrow.down.right")
-                            .font(.subheadline.weight(.medium))
+            if !isModelAvailable {
+                Label(
+                    "Không tìm thấy mô hình AI Real-ESRGAN trong bản dựng này.",
+                    systemImage: "exclamationmark.triangle"
+                )
+                .font(.caption)
+                .foregroundStyle(.red)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(AppTheme.cardSurface(cornerRadius: 16))
+            } else if isRunning {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text(statusText.isEmpty ? "Đang xử lý AI..." : statusText)
+                            .font(.caption.weight(.medium))
                             .foregroundStyle(.primary)
-                        Text(resolutionSummary)
-                            .font(.caption)
-                            .foregroundStyle(enhance.upscale2x ? Color.accentColor : Color.secondary)
+                        Spacer()
+                        Text("\(Int((progress * 100).rounded()))%")
+                            .font(.caption.monospacedDigit().weight(.semibold))
+                            .foregroundStyle(Color.accentColor)
                     }
+
+                    ProgressView(value: progress)
+                        .tint(Color.accentColor)
+
+                    Button(role: .destructive, action: onCancel) {
+                        Label("Hủy xử lý", systemImage: "xmark.circle")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                    }
+                    .liquidGlassButton(prominent: false, tint: .red)
                 }
-                .tint(Color.accentColor)
+                .padding(12)
+                .background(AppTheme.cardSurface(cornerRadius: 16))
+            } else {
+                VStack(spacing: 10) {
+                    if let upscaledSize, isApplied {
+                        HStack(spacing: 8) {
+                            Image(systemName: "checkmark.seal.fill")
+                                .foregroundStyle(.green)
+                            Text("Đã nâng cấp thành công lên \(Int(upscaledSize.width.rounded())) x \(Int(upscaledSize.height.rounded())) px. Nhấn giữ ảnh phía trên để so sánh trước/sau.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
 
-                Text("Hữu ích cho ảnh mờ hoặc độ phân giải thấp tải từ mạng xã hội (giới hạn tối đa 4096 px để đảm bảo an toàn bộ nhớ).")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                    Button(action: onRunAIUpscale) {
+                        Label(
+                            isApplied ? "Chạy lại AI (\(selectedFactor.shortTitle))" : "Tăng chất lượng bằng AI (\(selectedFactor.shortTitle))",
+                            systemImage: "wand.and.sparkles"
+                        )
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                    }
+                    .liquidGlassButton(prominent: true, tint: Color.accentColor)
+
+                    Text("Mô hình AI sẽ tự chia nhỏ ảnh thành từng vùng để tái tạo chi tiết và khử mờ/vỡ hạt, giữ nguyên độ nét ở giới hạn tối đa 4096 px.")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(12)
+                .background(AppTheme.cardSurface(cornerRadius: 16))
             }
-            .padding(12)
-            .background(AppTheme.cardSurface(cornerRadius: 16))
         }
     }
 
-    private var resolutionSummary: String {
+    private var expectedResolutionText: String {
         guard let originalSize, originalSize.width > 0, originalSize.height > 0 else {
-            return enhance.upscale2x ? "Xuất ảnh với kích thước tối đa gấp đôi" : "Giữ nguyên độ phân giải gốc"
+            return "Theo tỷ lệ \(selectedFactor.shortTitle)"
         }
-        let w = Int(originalSize.width.rounded())
-        let h = Int(originalSize.height.rounded())
-        if enhance.upscale2x {
-            let target = PhotoEditorEngine.targetUpscaledSize(for: originalSize, upscale2x: true)
-            let tw = Int(target.width.rounded())
-            let th = Int(target.height.rounded())
-            return "\(w) x \(h) px -> \(tw) x \(th) px"
-        }
-        return "Giữ nguyên: \(w) x \(h) px"
-    }
-
-    private func enhanceSliderRow(
-        title: String,
-        value: Double,
-        onResetValue: Double,
-        onChange: @escaping (Double) -> Void
-    ) -> some View {
-        VStack(spacing: 3) {
-            HStack {
-                Text(title)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Text("\(Int((value * 100).rounded()))")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(value > 0.005 ? Color.accentColor : Color.primary)
-            }
-            Slider(
-                value: Binding(get: { value }, set: onChange),
-                in: 0.0...1.0,
-                onEditingChanged: onEditingChanged
-            )
-            .tint(Color.accentColor)
-            .onTapGesture(count: 2) {
-                onEditingChanged(true)
-                onChange(onResetValue)
-                onEditingChanged(false)
-            }
-        }
+        let ow = Int(originalSize.width.rounded())
+        let oh = Int(originalSize.height.rounded())
+        let target = NeuralUpscalerEngine.targetOutputSize(for: originalSize, factor: selectedFactor)
+        let tw = Int(target.width.rounded())
+        let th = Int(target.height.rounded())
+        return "\(ow)x\(oh) -> \(tw)x\(th) px"
     }
 }

@@ -534,71 +534,6 @@ struct BackgroundEditParameters: Codable, Equatable, Hashable, Sendable {
     }
 }
 
-enum EnhancePresetLevel: String, CaseIterable, Identifiable, Codable, Sendable {
-    case off
-    case light
-    case medium
-    case strong
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .off: return "Tắt"
-        case .light: return "Nhẹ"
-        case .medium: return "Vừa"
-        case .strong: return "Mạnh"
-        }
-    }
-}
-
-struct PhotoEnhanceParameters: Codable, Equatable, Hashable, Sendable {
-    var deblur: Double = 0.0
-    var artifactDenoise: Double = 0.0
-    var microContrast: Double = 0.0
-    var upscale2x: Bool = false
-
-    static let identity = PhotoEnhanceParameters()
-    static let light = PhotoEnhanceParameters(deblur: 0.30, artifactDenoise: 0.20, microContrast: 0.25, upscale2x: false)
-    static let medium = PhotoEnhanceParameters(deblur: 0.60, artifactDenoise: 0.35, microContrast: 0.45, upscale2x: false)
-    static let strong = PhotoEnhanceParameters(deblur: 0.90, artifactDenoise: 0.50, microContrast: 0.65, upscale2x: true)
-
-    var isIdentity: Bool {
-        deblur < 0.0001 && artifactDenoise < 0.0001 && microContrast < 0.0001 && !upscale2x
-    }
-
-    var isActive: Bool {
-        !isIdentity
-    }
-
-    var matchedPreset: EnhancePresetLevel {
-        if isIdentity { return .off }
-        if self == .light { return .light }
-        if self == .medium { return .medium }
-        if self == .strong { return .strong }
-        return .medium
-    }
-
-    static func preset(_ level: EnhancePresetLevel) -> PhotoEnhanceParameters {
-        switch level {
-        case .off: return .identity
-        case .light: return .light
-        case .medium: return .medium
-        case .strong: return .strong
-        }
-    }
-
-    func interpolated(amount: Double) -> PhotoEnhanceParameters {
-        let t = min(max(amount, 0.0), 1.0)
-        return PhotoEnhanceParameters(
-            deblur: deblur * t,
-            artifactDenoise: artifactDenoise * t,
-            microContrast: microContrast * t,
-            upscale2x: t > 0.5 ? upscale2x : false
-        )
-    }
-}
-
 struct EditParameters: Codable, Equatable, Sendable {
     var exposure: Double = 0.0
     var brilliance: Double = 0.0
@@ -631,7 +566,6 @@ struct EditParameters: Codable, Equatable, Sendable {
     var colorGrading: ColorGradingParameters = .identity
     var crop: CropTransform = .identity
     var background: BackgroundEditParameters = .identity
-    var enhance: PhotoEnhanceParameters = .identity
 
     static let identity = EditParameters()
 
@@ -662,8 +596,7 @@ struct EditParameters: Codable, Equatable, Sendable {
         hslMix: HSLColorMix = .identity,
         colorGrading: ColorGradingParameters = .identity,
         crop: CropTransform = .identity,
-        background: BackgroundEditParameters = .identity,
-        enhance: PhotoEnhanceParameters = .identity
+        background: BackgroundEditParameters = .identity
     ) {
         self.exposure = exposure
         self.brilliance = brilliance
@@ -692,7 +625,6 @@ struct EditParameters: Codable, Equatable, Sendable {
         self.colorGrading = colorGrading
         self.crop = crop
         self.background = background
-        self.enhance = enhance
     }
 
     init(from decoder: Decoder) throws {
@@ -724,7 +656,6 @@ struct EditParameters: Codable, Equatable, Sendable {
         colorGrading = try c.decodeIfPresent(ColorGradingParameters.self, forKey: .colorGrading) ?? .identity
         crop = try c.decodeIfPresent(CropTransform.self, forKey: .crop) ?? .identity
         background = try c.decodeIfPresent(BackgroundEditParameters.self, forKey: .background) ?? .identity
-        enhance = try c.decodeIfPresent(PhotoEnhanceParameters.self, forKey: .enhance) ?? .identity
     }
 
     var isIdentity: Bool {
@@ -818,8 +749,7 @@ struct EditParameters: Codable, Equatable, Sendable {
             hslMix: hslMix.interpolated(amount: t),
             colorGrading: colorGrading.interpolated(amount: t),
             crop: crop,
-            background: background,
-            enhance: enhance.interpolated(amount: t)
+            background: background
         )
     }
 }

@@ -2,8 +2,11 @@
 *.xcworkspace
 DerivedData/
 build/
+build_models/
 Payload/
 *.ipa
 .DS_Store
 *.xcuserstate
 .swiftpm/
+Resources/Models/*.mlmodelc/
+Resources/Models/*.mlpackage/

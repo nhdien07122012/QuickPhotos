@@ -34,6 +34,22 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
+      - name: Download and compile RealESRGAN-x4plus CoreML model
+        run: |
+          mkdir -p build_models Resources/Models
+          curl -fSL "https://huggingface.co/VincentGOURBIN/RealESRGAN-CoreML/resolve/main/RealESRGAN-x4plus.mlpackage.zip" -o build_models/RealESRGAN-x4plus.mlpackage.zip
+          unzip -q build_models/RealESRGAN-x4plus.mlpackage.zip -d build_models/
+          PKG_PATH=$(find build_models -maxdepth 3 -name "*.mlpackage" -type d | head -n 1)
+          test -n "$PKG_PATH"
+          xcrun coremlcompiler compile "$PKG_PATH" Resources/Models/
+          COMPILED_PATH=$(find Resources/Models -maxdepth 2 -name "*.mlmodelc" -type d | head -n 1)
+          test -n "$COMPILED_PATH"
+          if [ "$COMPILED_PATH" != "Resources/Models/RealESRGAN-x4plus.mlmodelc" ]; then
+            mv "$COMPILED_PATH" Resources/Models/RealESRGAN-x4plus.mlmodelc
+          fi
+          rm -rf build_models
+          ls -lh Resources/Models/RealESRGAN-x4plus.mlmodelc
+
       - name: Generate Xcode project
         run: xcodegen generate
 

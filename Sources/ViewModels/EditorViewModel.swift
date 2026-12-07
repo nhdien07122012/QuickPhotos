@@ -73,12 +73,18 @@ final class EditorViewModel {
     var isLoadingPhoto = false
     var isGeneratingMask = false
     var maskErrorMessage: String?
+    var selectedUpscaleFactor: AIUpscaleFactor = .x2
+    var isRunningAIUpscale = false
+    var aiUpscaleProgress: Double = 0.0
+    var aiUpscaleStatusText = ""
+    var aiUpscaledSize: CGSize?
     var isExporting = false
     var statusBanner: StatusBanner?
     var exportFormat: ExportFormat = .heic
     var exportQuality: Double = 0.92
 
-    private var originalCIImage: CIImage?
+    private var baseOriginalCIImage: CIImage?
+    private var aiUpscaledCIImage: CIImage?
     private var proxyCIImage: CIImage?
     private var proxySubjectMask: CIImage?
     private var originalMetadata: [CFString: Any]?
@@ -88,8 +94,21 @@ final class EditorViewModel {
     private var pendingUndoSnapshot: EditParameters?
 
     private var renderTask: Task<Void, Never>?
+    private var upscaleTask: Task<Void, Never>?
     private var thumbnailTask: Task<Void, Never>?
     private var bannerTask: Task<Void, Never>?
+
+    private var activeOriginalCIImage: CIImage? {
+        aiUpscaledCIImage ?? baseOriginalCIImage
+    }
+
+    var isAIUpscaleApplied: Bool {
+        aiUpscaledCIImage != nil
+    }
+
+    var isAIModelAvailable: Bool {
+        NeuralUpscalerEngine.shared.isModelAvailable
+    }
 
     init(engine: PhotoEditorEngine = .shared, presetStore: PresetStore = .shared) {
         self.engine = engine
@@ -146,6 +165,7 @@ final class EditorViewModel {
     func loadImage(from data: Data) {
         isLoadingPhoto = true
         renderTask?.cancel()
+        upscaleTask?.cancel()
         thumbnailTask?.cancel()
 
         let engine = self.engine
@@ -165,7 +185,12 @@ final class EditorViewModel {
             let initialHist = shouldComputeHistogram ? engine.computeHistogram(from: proxyCI) : nil
 
             await MainActor.run {
-                self.originalCIImage = sourceCI
+                self.baseOriginalCIImage = sourceCI
+                self.aiUpscaledCIImage = nil
+                self.aiUpscaledSize = nil
+                self.isRunningAIUpscale = false
+                self.aiUpscaleProgress = 0.0
+                self.aiUpscaleStatusText = ""
                 self.originalImageSize = sourceCI.extent.size
                 self.proxyCIImage = proxyCI
                 self.proxySubjectMask = nil
@@ -234,45 +259,104 @@ final class EditorViewModel {
         var suggested = engine.autoEnhanceParameters(for: proxyCIImage)
         suggested.crop = parameters.crop
         suggested.background = parameters.background
-        suggested.enhance = parameters.enhance
         parameters = suggested
         activePresetID = nil
         schedulePreviewRender()
         showBanner("Đã cân bằng tự động ánh sáng và màu sắc.", style: .info)
     }
 
-    // MARK: - Super Sharpen & Enhance
+    // MARK: - AI Super-Resolution (Real-ESRGAN CoreML)
 
-    func toggleQuickEnhance() {
-        pushUndoState(parameters)
-        if parameters.enhance.isActive {
-            parameters.enhance = .identity
-            showBanner("Đã tắt chế độ Siêu nét.", style: .info)
-        } else {
-            parameters.enhance = .medium
-            showBanner("Đã bật làm nét ảnh mờ (mức Vừa).", style: .info)
+    func runAIUpscale(factor: AIUpscaleFactor? = nil) {
+        guard let sourceCI = baseOriginalCIImage, !isRunningAIUpscale else { return }
+        let targetFactor = factor ?? selectedUpscaleFactor
+        selectedUpscaleFactor = targetFactor
+        isRunningAIUpscale = true
+        aiUpscaleProgress = 0.0
+        aiUpscaleStatusText = "Đang khởi tạo mô hình AI..."
+
+        let engine = self.engine
+        let currentCrop = self.parameters.crop
+        upscaleTask?.cancel()
+        upscaleTask = Task.detached(priority: .userInitiated) {
+            do {
+                let upscaledCI = try NeuralUpscalerEngine.shared.upscale(
+                    ciImage: sourceCI,
+                    factor: targetFactor
+                ) { completed, total in
+                    let fraction = total > 0 ? Double(completed) / Double(total) : 0.0
+                    let text = completed == 0
+                        ? "Đang chuẩn bị \(total) vùng ảnh..."
+                        : "Đang tái tạo điểm ảnh (\(completed)/\(total))..."
+                    Task { @MainActor in
+                        self.aiUpscaleProgress = fraction
+                        self.aiUpscaleStatusText = text
+                    }
+                }
+
+                if Task.isCancelled { return }
+                let newProxy = engine.makeProxyImage(from: upscaledCI, maxDimension: 1800)
+                let baseComparisonProxy = engine.makeProxyImage(from: sourceCI, maxDimension: 1400)
+                let croppedBasePreview = engine.renderUIImage(
+                    from: engine.applyCropTransform(currentCrop, to: baseComparisonProxy),
+                    parameters: .identity
+                )
+
+                let newSize = upscaledCI.extent.size
+                await MainActor.run {
+                    self.aiUpscaledCIImage = upscaledCI
+                    self.aiUpscaledSize = newSize
+                    self.proxyCIImage = newProxy
+                    self.proxySubjectMask = nil
+                    self.originalPreviewUIImage = croppedBasePreview
+                    self.isRunningAIUpscale = false
+                    self.aiUpscaleProgress = 1.0
+                    self.aiUpscaleStatusText = ""
+                    self.schedulePreviewRender()
+                    if self.parameters.background.isActive {
+                        self.generateProxySubjectMask()
+                    }
+                    let w = Int(newSize.width.rounded())
+                    let h = Int(newSize.height.rounded())
+                    self.showBanner("Đã tái tạo ảnh bằng AI (\(targetFactor.shortTitle)): \(w) x \(h) px.", style: .success)
+                }
+            } catch is CancellationError {
+                await MainActor.run {
+                    self.isRunningAIUpscale = false
+                    self.aiUpscaleProgress = 0.0
+                    self.aiUpscaleStatusText = ""
+                }
+            } catch {
+                await MainActor.run {
+                    self.isRunningAIUpscale = false
+                    self.aiUpscaleProgress = 0.0
+                    self.aiUpscaleStatusText = ""
+                    self.showBanner(error.localizedDescription, style: .error)
+                }
+            }
         }
-        schedulePreviewRender()
     }
 
-    func applyEnhancePreset(_ level: EnhancePresetLevel) {
-        let target = PhotoEnhanceParameters.preset(level)
-        guard parameters.enhance != target else { return }
-        pushUndoState(parameters)
-        parameters.enhance = target
-        schedulePreviewRender()
+    func cancelAIUpscale() {
+        upscaleTask?.cancel()
+        upscaleTask = nil
+        isRunningAIUpscale = false
+        aiUpscaleProgress = 0.0
+        aiUpscaleStatusText = ""
+        showBanner("Đã hủy xử lý AI.", style: .info)
     }
 
-    func updateEnhance(_ updater: (inout PhotoEnhanceParameters) -> Void) {
-        updater(&parameters.enhance)
+    func revertAIUpscale() {
+        guard let sourceCI = baseOriginalCIImage, aiUpscaledCIImage != nil else { return }
+        aiUpscaledCIImage = nil
+        aiUpscaledSize = nil
+        proxyCIImage = engine.makeProxyImage(from: sourceCI, maxDimension: 1400)
+        proxySubjectMask = nil
         schedulePreviewRender()
-    }
-
-    func resetEnhance() {
-        guard parameters.enhance.isActive else { return }
-        pushUndoState(parameters)
-        parameters.enhance = .identity
-        schedulePreviewRender()
+        if parameters.background.isActive {
+            generateProxySubjectMask()
+        }
+        showBanner("Đã hoàn nguyên về độ phân giải gốc.", style: .info)
     }
 
     func undo() {
@@ -482,7 +566,7 @@ final class EditorViewModel {
     // MARK: - Save
 
     func saveEditedPhoto() {
-        guard let originalCIImage, !isExporting else { return }
+        guard let exportSourceCI = activeOriginalCIImage, !isExporting else { return }
         isExporting = true
 
         let currentParameters = parameters
@@ -497,10 +581,10 @@ final class EditorViewModel {
                 let encoded = await Task.detached(priority: .userInitiated) {
                     var exportMask: CIImage?
                     if currentParameters.background.isActive {
-                        exportMask = (try? SubjectMaskGenerator.generateMask(for: originalCIImage)) ?? fallbackMask
+                        exportMask = (try? SubjectMaskGenerator.generateMask(for: exportSourceCI)) ?? fallbackMask
                     }
                     return engine.exportImageData(
-                        from: originalCIImage,
+                        from: exportSourceCI,
                         parameters: currentParameters,
                         originalMetadata: metadata,
                         format: format,
@@ -535,6 +619,8 @@ final class EditorViewModel {
 
     private func schedulePreviewRender() {
         guard let proxyCIImage else { return }
+        let baseSource = baseOriginalCIImage
+        let isAIApplied = aiUpscaledCIImage != nil
         let currentParameters = parameters
         let engine = self.engine
         let shouldComputeHistogram = self.showHistogram
@@ -549,18 +635,21 @@ final class EditorViewModel {
             let hist = shouldComputeHistogram ? engine.computeHistogram(from: processed) : nil
             if Task.isCancelled { return }
 
-            let basePreview = currentParameters.crop.isIdentity
-                ? nil
-                : engine.renderUIImage(from: engine.applyCropTransform(currentParameters.crop, to: proxyCIImage), parameters: .identity)
+            let comparisonSource: CIImage
+            if isAIApplied, let baseSource {
+                comparisonSource = engine.makeProxyImage(from: baseSource, maxDimension: 1400)
+            } else {
+                comparisonSource = proxyCIImage
+            }
+            let basePreview = engine.renderUIImage(
+                from: engine.applyCropTransform(currentParameters.crop, to: comparisonSource),
+                parameters: .identity
+            )
 
             await MainActor.run {
                 if !Task.isCancelled {
                     self.renderedPreviewUIImage = rendered
-                    if let basePreview {
-                        self.originalPreviewUIImage = basePreview
-                    } else if currentParameters.crop.isIdentity {
-                        self.originalPreviewUIImage = engine.renderUIImage(from: proxyCIImage, parameters: .identity)
-                    }
+                    self.originalPreviewUIImage = basePreview
                     if shouldComputeHistogram {
                         self.histogramData = hist
                     }

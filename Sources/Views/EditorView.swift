@@ -199,7 +199,11 @@ struct EditorView: View {
                     }
                 }
                 .overlay(alignment: .bottom) {
-                    if isAdjustTab && !viewModel.isComparingOriginal {
+                    if viewModel.isRunningAIUpscale {
+                        aiProgressCanvasBadge
+                            .padding(.bottom, 10)
+                            .padding(.horizontal, 12)
+                    } else if isAdjustTab && !viewModel.isComparingOriginal {
                         activeControlBadge
                             .padding(.bottom, 10)
                     }
@@ -211,12 +215,18 @@ struct EditorView: View {
                     BasicAdjustmentDialView(
                         selectedControl: $viewModel.selectedBasicControl,
                         parameters: viewModel.parameters,
-                        isEnhanceActive: viewModel.parameters.enhance.isActive,
+                        isAIUpscaleApplied: viewModel.isAIUpscaleApplied,
+                        isRunningAIUpscale: viewModel.isRunningAIUpscale,
                         onAutoEnhance: {
                             viewModel.applyAutoEnhance()
                         },
-                        onToggleQuickEnhance: {
-                            viewModel.toggleQuickEnhance()
+                        onQuickAIUpscale: {
+                            if viewModel.isAIUpscaleApplied {
+                                viewModel.selectedAdvancedSubTab = .enhance
+                                viewModel.selectTab(.advanced)
+                            } else {
+                                viewModel.runAIUpscale(factor: .x2)
+                            }
                         },
                         onEditingChanged: { editing in
                             if editing {
@@ -255,6 +265,28 @@ struct EditorView: View {
             }
             .padding(.top, 4)
         }
+    }
+
+    private var aiProgressCanvasBadge: some View {
+        HStack(spacing: 10) {
+            ProgressView(value: viewModel.aiUpscaleProgress)
+                .frame(width: 90)
+                .tint(Color.accentColor)
+
+            Text(viewModel.aiUpscaleStatusText.isEmpty ? "Đang chạy AI..." : viewModel.aiUpscaleStatusText)
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+
+            Button("Hủy") {
+                viewModel.cancelAIUpscale()
+            }
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.red)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .liquidGlassCapsule()
     }
 
     private var activeControlBadge: some View {
@@ -346,23 +378,22 @@ struct EditorView: View {
 
                 case .enhance:
                     EnhancePanelView(
-                        enhance: viewModel.parameters.enhance,
+                        selectedFactor: $viewModel.selectedUpscaleFactor,
                         originalSize: viewModel.originalImageSize,
-                        onSelectPreset: { level in
-                            viewModel.applyEnhancePreset(level)
+                        upscaledSize: viewModel.aiUpscaledSize,
+                        isApplied: viewModel.isAIUpscaleApplied,
+                        isRunning: viewModel.isRunningAIUpscale,
+                        progress: viewModel.aiUpscaleProgress,
+                        statusText: viewModel.aiUpscaleStatusText,
+                        isModelAvailable: viewModel.isAIModelAvailable,
+                        onRunAIUpscale: {
+                            viewModel.runAIUpscale()
                         },
-                        onEditingChanged: { editing in
-                            if editing {
-                                viewModel.beginSliderEditing()
-                            } else {
-                                viewModel.endSliderEditing()
-                            }
+                        onCancel: {
+                            viewModel.cancelAIUpscale()
                         },
-                        onUpdate: { updater in
-                            viewModel.updateEnhance(updater)
-                        },
-                        onReset: {
-                            viewModel.resetEnhance()
+                        onRevert: {
+                            viewModel.revertAIUpscale()
                         }
                     )
                 }
@@ -600,7 +631,7 @@ struct EditorView: View {
                     LabeledContent("Bộ biểu tượng", value: "Sáng / Tối / Clear-Tinted")
                     LabeledContent("Bộ máy ảnh", value: "Core Image + Metal + 3D LUT")
                     LabeledContent("Tách chủ thể", value: "Apple Vision (Ngoại tuyến)")
-                    LabeledContent("Làm nét ảnh", value: "Khử mờ đa tầng + Phóng to 2x")
+                    LabeledContent("Tăng chất lượng AI", value: "Real-ESRGAN x4plus (CoreML)")
                     LabeledContent("Hỗ trợ định dạng", value: "HEIC, JPEG, PNG")
                 }
             }

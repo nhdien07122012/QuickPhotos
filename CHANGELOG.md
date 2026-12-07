@@ -2,6 +2,24 @@
 
 Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại đây theo quy tắc bắt buộc trong `AGENTS.md`.
 
+## [v1.5.0] - Build 8 - 2026-12-07
+
+- Commit: pending
+- GitHub Actions Run: pending
+- Mục tiêu thay đổi tóm tắt: Thay thế hoàn toàn bộ lọc Siêu nét kiểu chỉnh màu của Build 7 bằng AI Tái tạo điểm ảnh thực sự (`RealESRGAN-x4plus` CoreML) chạy ngoại tuyến trên iPhone, hỗ trợ phóng đại tái tạo chi tiết 2x / 4x theo cơ chế chia mảnh (tiling 256x256), thanh tiến trình + nút Hủy và nhấn giữ so sánh Trước/Sau AI.
+- Chi tiết kỹ thuật các file đã chỉnh sửa:
+  - `.github/workflows/build-ipa.yml`, `project.yml`, `.gitignore`: Cấu hình CI tự động tải `RealESRGAN-x4plus.mlpackage.zip`, biên dịch bằng `xcrun coremlcompiler compile` thành `RealESRGAN-x4plus.mlmodelc` và nhúng vào app bundle mà không làm phình repo Git.
+  - `Sources/Engine/NeuralUpscalerEngine.swift`: Bộ máy AI CoreML chia mảnh 256x256 (padding 16px, giới hạn trần 4096px, hỗ trợ cả Float16/Float32 và ImageBuffer, báo tiến trình và hủy an toàn).
+  - `Sources/Models/EditParameters.swift`, `Sources/Engine/PhotoEditorEngine.swift`: Gỡ bỏ các thông số và bộ lọc sharpening Build 7.
+  - `Sources/ViewModels/EditorViewModel.swift`, `Sources/Views/Components/EnhancePanelView.swift`, `Sources/Views/Components/BasicAdjustmentDialView.swift`, `Sources/Views/EditorView.swift`: Quản lý tách biệt ảnh gốc và ảnh đã tái tạo AI để giữ EXIF, nhấn giữ so sánh ảnh gốc trước AI, nút 1 chạm `AI Nét` ở tab `Điều chỉnh`, bảng điều khiển chọn 2x/4x + thanh tiến trình ở tab `Nâng cao -> Siêu nét` và overlay tiến trình trên ảnh.
+  - `Tests/PhotoEditorEngineTests.swift`: Bổ sung 2 Unit Test kiểm tra tính toán kích thước 2x/4x và chạy suy luận CoreML `RealESRGAN-x4plus` thực tế trong bundle.
+  - `Sources/App/AppVersion.swift`, `project.yml`: Nâng phiên bản UI `v1.5` (`1.5.0`) và tăng `BUILD_NUMBER` lên Build 8.
+- Lệnh hoàn tác mẫu:
+
+```bash
+git revert <commit_sha> --no-edit
+```
+
 ## [v1.4.0] - Build 7 - 2026-12-06
 
 - Commit: `3f98bf35ced664e1b91c00ef856f45151811b919`
