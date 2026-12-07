@@ -223,6 +223,7 @@ struct EditorView: View {
                         onQuickAIUpscale: {
                             if viewModel.isAIUpscaleApplied {
                                 viewModel.selectedAdvancedSubTab = .enhance
+                                viewModel.selectedEnhanceMode = .upscale
                                 viewModel.selectTab(.advanced)
                             } else {
                                 viewModel.runAIUpscale(factor: .x2)
@@ -377,25 +378,7 @@ struct EditorView: View {
                     sliderList(for: AdjustmentControl.advancedEffectControls)
 
                 case .enhance:
-                    EnhancePanelView(
-                        selectedFactor: $viewModel.selectedUpscaleFactor,
-                        originalSize: viewModel.originalImageSize,
-                        upscaledSize: viewModel.aiUpscaledSize,
-                        isApplied: viewModel.isAIUpscaleApplied,
-                        isRunning: viewModel.isRunningAIUpscale,
-                        progress: viewModel.aiUpscaleProgress,
-                        statusText: viewModel.aiUpscaleStatusText,
-                        isModelAvailable: viewModel.isAIModelAvailable,
-                        onRunAIUpscale: {
-                            viewModel.runAIUpscale()
-                        },
-                        onCancel: {
-                            viewModel.cancelAIUpscale()
-                        },
-                        onRevert: {
-                            viewModel.revertAIUpscale()
-                        }
-                    )
+                    EnhancePanelView(viewModel: viewModel)
                 }
             }
 
@@ -631,7 +614,7 @@ struct EditorView: View {
                     LabeledContent("Bộ biểu tượng", value: "Sáng / Tối / Clear-Tinted")
                     LabeledContent("Bộ máy ảnh", value: "Core Image + Metal + 3D LUT")
                     LabeledContent("Tách chủ thể", value: "Apple Vision (Ngoại tuyến)")
-                    LabeledContent("Tăng chất lượng AI", value: "Real-ESRGAN x4plus (CoreML)")
+                    LabeledContent("Tăng chất lượng AI", value: "Real-ESRGAN, GFPGAN & Cloud AI")
                     LabeledContent("Hỗ trợ định dạng", value: "HEIC, JPEG, PNG")
                 }
             }

@@ -2,6 +2,25 @@
 
 Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại đây theo quy tắc bắt buộc trong `AGENTS.md`.
 
+## [v1.6.0] - Build 9 - 2026-12-07
+
+- Commit: `PENDING_SHA`
+- GitHub Actions Run: `#PENDING_RUN` (pending)
+- Mục tiêu thay đổi tóm tắt: Bổ sung phục hồi khuôn mặt mờ nặng kiểu Remini ở tab `Nâng cao -> Siêu nét` với 3 chế độ: `Khuôn mặt` (GFPGAN v1.4 CoreML ngoại tuyến + Apple Vision căn chỉnh khuôn mặt, mô hình tải theo nhu cầu trong app nên gói `.ipa` vẫn gọn nhẹ), `Tăng nét` (giữ nguyên Real-ESRGAN 2x / 4x) và `AI Đám mây` (Replicate API: CodeFormer / Clarity Upscaler, khóa API lưu trong Keychain).
+- Chi tiết kỹ thuật các file đã chỉnh sửa:
+  - `Sources/Engine/FaceRestorationEngine.swift` (mới): `GFPGANModelManager` tải `GFPGAN.mlpackage` (Manifest.json + model.mlmodel khoảng 322 MB) bằng `URLSessionDownloadTask` có tiến trình và hủy, biên dịch trên máy bằng `MLModel.compileModel(at:)` vào `Application Support/QuickPhotosModels` (loại khỏi sao lưu), hỗ trợ xóa mô hình. `FaceRestorationEngine` dò khuôn mặt bằng `VNDetectFaceLandmarksRequest`, căn chỉnh theo mẫu mắt FFHQ 512x512, chạy GFPGAN, ghép lại bằng mặt nạ elip làm mềm (`CIBlendWithMask`) và giữ nguyên độ phân giải ảnh gốc.
+  - `Sources/Engine/ReplicateCloudEngine.swift` (mới): Luồng tải ảnh `POST /v1/files`, lấy phiên bản mới nhất của mô hình, tạo và thăm dò `POST /v1/predictions` (hủy an toàn, giới hạn 180 giây), tải kết quả; các hàm dựng payload và phân tích phản hồi tách riêng để kiểm thử.
+  - `Sources/Services/KeychainTokenStore.swift` (mới): Lưu khóa API Replicate trong Keychain (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`), che khóa khi hiển thị.
+  - `Sources/ViewModels/EditorViewModel.swift`: Thêm `AIEnhanceMode`, trạng thái tải/cài mô hình GFPGAN, tác vụ `runFaceRestoration`, `runCloudAIRestore`, quản lý khóa API; dùng chung cơ chế kết quả AI, hủy và hoàn nguyên với Real-ESRGAN (`runAIUpscale` giữ nguyên hành vi).
+  - `Sources/Views/Components/EnhancePanelView.swift`, `Sources/Views/EditorView.swift`: Bảng `Siêu nét` mới với bộ chọn 3 chế độ Liquid Glass, thẻ kết quả + `Hoàn nguyên`, thẻ tiến trình + `Hủy`; cập nhật dòng thông tin AI trong bảng phiên bản.
+  - `Tests/PhotoEditorEngineTests.swift`: Bổ sung 4 Unit Test (căn chỉnh khuôn mặt và phép nghịch đảo, ghép mặt nạ giữ nguyên nền, payload và phân tích phản hồi Replicate, che/kiểm tra khóa API).
+  - `Sources/App/AppVersion.swift`, `project.yml`: Nâng phiên bản UI `v1.6` (`1.6.0`) và tăng `BUILD_NUMBER` lên Build 9.
+- Lệnh hoàn tác mẫu:
+
+```bash
+git revert PENDING_SHA --no-edit
+```
+
 ## [v1.5.0] - Build 8 - 2026-12-07
 
 - Commit: `420c8c0714e0cc32c56f7229179558da7516b238`

@@ -351,6 +351,191 @@ final class PhotoEditorEngineTests: XCTestCase {
         XCTAssertGreaterThan(pixel.b, pixel.r)
     }
 
+    func testGFPGANFaceAlignmentAndInverseRoundTrip() throws {
+        let imageSize = CGSize(width: 1000, height: 800)
+        let bbox = CGRect(x: 300, y: 250, width: 200, height: 240)
+        let center = CGPoint(x: 400, y: 380)
+        let halfEye: CGFloat = 45.0
+
+        for angle in [0.0, 0.35, -0.5] as [CGFloat] {
+            let dx = cos(angle) * halfEye
+            let dy = sin(angle) * halfEye
+            let left = CGPoint(x: center.x - dx, y: center.y - dy)
+            let right = CGPoint(x: center.x + dx, y: center.y + dy)
+
+            let transform = FaceRestorationEngine.computeAlignmentTransform(
+                boundingBox: bbox,
+                leftEye: left,
+                rightEye: right,
+                rollRadians: Double(angle),
+                imageSize: imageSize
+            )
+            let mappedLeft = left.applying(transform)
+            let mappedRight = right.applying(transform)
+            XCTAssertEqual(mappedLeft.x, 193.0, accuracy: 0.01)
+            XCTAssertEqual(mappedLeft.y, 272.0, accuracy: 0.01)
+            XCTAssertEqual(mappedRight.x, 319.0, accuracy: 0.01)
+            XCTAssertEqual(mappedRight.y, 272.0, accuracy: 0.01)
+
+            let probe = CGPoint(x: 431.5, y: 402.25)
+            let roundTrip = probe.applying(transform).applying(transform.inverted())
+            XCTAssertEqual(roundTrip.x, probe.x, accuracy: 0.01)
+            XCTAssertEqual(roundTrip.y, probe.y, accuracy: 0.01)
+
+            let swapped = FaceRestorationEngine.computeAlignmentTransform(
+                boundingBox: bbox,
+                leftEye: right,
+                rightEye: left,
+                rollRadians: nil,
+                imageSize: imageSize
+            )
+            let swappedLeft = left.applying(swapped)
+            XCTAssertEqual(swappedLeft.x, 193.0, accuracy: 0.01)
+            XCTAssertEqual(swappedLeft.y, 272.0, accuracy: 0.01)
+        }
+
+        let fallback = FaceRestorationEngine.computeAlignmentTransform(
+            boundingBox: bbox,
+            leftEye: nil,
+            rightEye: nil,
+            rollRadians: nil,
+            imageSize: imageSize
+        )
+        let faceCenter = CGPoint(x: bbox.midX, y: bbox.midY + bbox.height * 0.06)
+        let mappedCenter = faceCenter.applying(fallback)
+        XCTAssertEqual(mappedCenter.x, 256.0, accuracy: 0.01)
+        XCTAssertEqual(mappedCenter.y, 256.0, accuracy: 0.01)
+
+        let side = max(bbox.width, bbox.height) * 1.95
+        let edgePoint = CGPoint(x: faceCenter.x + side / 2.0, y: faceCenter.y)
+        XCTAssertEqual(edgePoint.applying(fallback).x, 512.0, accuracy: 0.01)
+    }
+
+    func testFaceMaskCompositePreservesBackground() throws {
+        let canvasRect = CGRect(x: 0, y: 0, width: 1000, height: 1000)
+        let canvas = makeSolidCIImage(red: 0.2, green: 0.2, blue: 0.2, width: 1000, height: 1000)
+        let restored = makeSolidCIImage(red: 1.0, green: 1.0, blue: 1.0, width: 512, height: 512)
+        let transform = CGAffineTransform(translationX: 256.0 - 500.0, y: 256.0 - 500.0)
+
+        let composed = FaceRestorationEngine.compositeRestoredFace(
+            restored,
+            onto: canvas,
+            alignmentTransform: transform,
+            strength: 1.0
+        )
+
+        let context = CIContext()
+        let srgb = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+        let composedCG = try XCTUnwrap(context.createCGImage(composed, from: canvasRect, format: .RGBA8, colorSpace: srgb))
+        let canvasCG = try XCTUnwrap(context.createCGImage(canvas, from: canvasRect, format: .RGBA8, colorSpace: srgb))
+
+        let insideComposed = sampleRGBA(in: composedCG, x: 500, y: 500)
+        let insideCanvas = sampleRGBA(in: canvasCG, x: 500, y: 500)
+        XCTAssertGreaterThan(Int(insideComposed.r), Int(insideCanvas.r) + 100)
+
+        let outsidePoints = [(50, 50), (950, 950), (50, 500), (950, 500), (500, 50), (500, 950)]
+        for point in outsidePoints {
+            let after = sampleRGBA(in: composedCG, x: point.0, y: point.1)
+            let before = sampleRGBA(in: canvasCG, x: point.0, y: point.1)
+            XCTAssertEqual(Int(after.r), Int(before.r), accuracy: 1)
+            XCTAssertEqual(Int(after.g), Int(before.g), accuracy: 1)
+            XCTAssertEqual(Int(after.b), Int(before.b), accuracy: 1)
+        }
+    }
+
+    func testReplicateCloudPayloadAndResponseParsing() throws {
+        let imageBytes = Data([0xFF, 0xD8, 0xFF, 0x00, 0x10, 0x4A, 0x46])
+        let body = ReplicateCloudEngine.buildMultipartFileBody(
+            imageData: imageBytes,
+            filename: "photo.jpg",
+            mimeType: "image/jpeg",
+            boundary: "TESTBOUNDARY"
+        )
+        let bodyText = String(data: body, encoding: .isoLatin1) ?? ""
+        XCTAssertTrue(bodyText.contains("--TESTBOUNDARY\r\n"))
+        XCTAssertTrue(bodyText.contains("name=\"content\""))
+        XCTAssertTrue(bodyText.contains("filename=\"photo.jpg\""))
+        XCTAssertTrue(bodyText.contains("Content-Type: image/jpeg"))
+        XCTAssertTrue(bodyText.hasSuffix("--TESTBOUNDARY--\r\n"))
+        XCTAssertNotNil(body.range(of: imageBytes))
+
+        let codeFormerHigh = ReplicateCloudEngine.buildPredictionInput(
+            imageURL: "https://example.com/a.jpg",
+            options: CloudRestoreOptions(model: .codeFormer, fidelity: 1.7, upscaleFactor: 9)
+        )
+        XCTAssertEqual(codeFormerHigh["image"] as? String, "https://example.com/a.jpg")
+        XCTAssertEqual(codeFormerHigh["codeformer_fidelity"] as? Double ?? -1.0, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(codeFormerHigh["upscale"] as? Int, 4)
+        XCTAssertEqual(codeFormerHigh["face_upsample"] as? Bool, true)
+
+        let codeFormerLow = ReplicateCloudEngine.buildPredictionInput(
+            imageURL: "u",
+            options: CloudRestoreOptions(model: .codeFormer, fidelity: -0.3, upscaleFactor: 0)
+        )
+        XCTAssertEqual(codeFormerLow["codeformer_fidelity"] as? Double ?? -1.0, 0.0, accuracy: 0.0001)
+        XCTAssertEqual(codeFormerLow["upscale"] as? Int, 1)
+
+        let clarityFaithful = ReplicateCloudEngine.buildPredictionInput(
+            imageURL: "u",
+            options: CloudRestoreOptions(model: .clarityUpscaler, fidelity: 1.0, upscaleFactor: 2)
+        )
+        XCTAssertEqual(clarityFaithful["creativity"] as? Double ?? -1.0, 0.15, accuracy: 0.0001)
+        XCTAssertEqual(clarityFaithful["resemblance"] as? Double ?? -1.0, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(clarityFaithful["scale_factor"] as? Int, 2)
+        XCTAssertEqual(clarityFaithful["output_format"] as? String, "png")
+
+        let clarityCreative = ReplicateCloudEngine.buildPredictionInput(
+            imageURL: "u",
+            options: CloudRestoreOptions(model: .clarityUpscaler, fidelity: 0.0, upscaleFactor: 2)
+        )
+        XCTAssertEqual(clarityCreative["creativity"] as? Double ?? -1.0, 0.5, accuracy: 0.0001)
+        XCTAssertEqual(clarityCreative["resemblance"] as? Double ?? -1.0, 0.5, accuracy: 0.0001)
+
+        let singleOutput = Data("""
+        {"id":"abc","status":"succeeded","output":"https://replicate.delivery/x/out.png"}
+        """.utf8)
+        let single = try ReplicateCloudEngine.parsePredictionStatus(from: singleOutput)
+        XCTAssertEqual(single.id, "abc")
+        XCTAssertTrue(single.isSucceeded)
+        XCTAssertEqual(single.outputURLs, ["https://replicate.delivery/x/out.png"])
+
+        let arrayOutput = Data("""
+        {"id":"def","status":"succeeded","output":["https://replicate.delivery/y/1.png","https://replicate.delivery/y/2.png"]}
+        """.utf8)
+        let multi = try ReplicateCloudEngine.parsePredictionStatus(from: arrayOutput)
+        XCTAssertEqual(multi.outputURLs.count, 2)
+        XCTAssertEqual(multi.outputURLs.first, "https://replicate.delivery/y/1.png")
+
+        let failedOutput = Data("""
+        {"id":"zzz","status":"failed","error":"boom","output":null}
+        """.utf8)
+        let failed = try ReplicateCloudEngine.parsePredictionStatus(from: failedOutput)
+        XCTAssertTrue(failed.isFailed)
+        XCTAssertTrue(failed.isTerminal)
+        XCTAssertEqual(failed.errorMessage, "boom")
+        XCTAssertTrue(failed.outputURLs.isEmpty)
+
+        let processing = try ReplicateCloudEngine.parsePredictionStatus(
+            from: Data("{\"id\":\"p\",\"status\":\"processing\"}".utf8)
+        )
+        XCTAssertFalse(processing.isTerminal)
+
+        XCTAssertThrowsError(try ReplicateCloudEngine.parsePredictionStatus(from: Data("{}".utf8)))
+        XCTAssertEqual(AIEnhanceMode.allCases.count, 3)
+    }
+
+    func testKeychainTokenMaskingAndValidation() {
+        XCTAssertEqual(KeychainTokenStore.maskToken("r8_abcdefgh1234"), "r8_****1234")
+        XCTAssertEqual(KeychainTokenStore.maskToken(""), "")
+        XCTAssertEqual(KeychainTokenStore.maskToken("abc"), "****")
+        XCTAssertEqual(KeychainTokenStore.maskToken("  r8_abcdefgh1234  "), "r8_****1234")
+
+        XCTAssertFalse(KeychainTokenStore.isPlausibleToken(""))
+        XCTAssertFalse(KeychainTokenStore.isPlausibleToken("      "))
+        XCTAssertFalse(KeychainTokenStore.isPlausibleToken("short"))
+        XCTAssertTrue(KeychainTokenStore.isPlausibleToken("r8_validtoken"))
+    }
+
     private func makeCenteredMask(width: Int, height: Int, boxSize: Int) -> CIImage {
         let rect = CGRect(x: 0, y: 0, width: width, height: height)
         let black = CIImage(color: .black).cropped(to: rect)

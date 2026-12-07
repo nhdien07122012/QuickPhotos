@@ -44,6 +44,30 @@ enum AdvancedSubTab: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+enum AIEnhanceMode: String, CaseIterable, Identifiable, Sendable {
+    case faceRestore
+    case upscale
+    case cloudPro
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .faceRestore: return "Khuôn mặt"
+        case .upscale: return "Tăng nét"
+        case .cloudPro: return "AI Đám mây"
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .faceRestore: return "face.smiling"
+        case .upscale: return "sparkles.rectangle.stack"
+        case .cloudPro: return "cloud.bolt"
+        }
+    }
+}
+
 @MainActor
 @Observable
 final class EditorViewModel {
@@ -78,6 +102,23 @@ final class EditorViewModel {
     var aiUpscaleProgress: Double = 0.0
     var aiUpscaleStatusText = ""
     var aiUpscaledSize: CGSize?
+    var aiResultSummary = ""
+
+    var selectedEnhanceMode: AIEnhanceMode = .faceRestore
+    var isGFPGANInstalled = false
+    var gfpganDiskSizeMB = 0
+    var isDownloadingGFPGAN = false
+    var gfpganDownloadProgress: Double = 0.0
+    var gfpganDownloadStatus = ""
+    var faceRestoreStrength: Double = 0.85
+    var combineFaceWithUpscale = false
+
+    var cloudAIModel: CloudAIModel = .codeFormer
+    var cloudFidelity: Double = 0.5
+    var cloudUpscaleFactor: Int = 2
+    var hasReplicateToken = false
+    var maskedReplicateToken = ""
+
     var isExporting = false
     var statusBanner: StatusBanner?
     var exportFormat: ExportFormat = .heic
@@ -95,6 +136,7 @@ final class EditorViewModel {
 
     private var renderTask: Task<Void, Never>?
     private var upscaleTask: Task<Void, Never>?
+    private var gfpganDownloadTask: Task<Void, Never>?
     private var thumbnailTask: Task<Void, Never>?
     private var bannerTask: Task<Void, Never>?
 
@@ -114,6 +156,8 @@ final class EditorViewModel {
         self.engine = engine
         self.presetStore = presetStore
         self.presets = presetStore.loadAllPresets()
+        refreshGFPGANStatus()
+        refreshReplicateTokenStatus()
     }
 
     var hasImage: Bool {
@@ -188,6 +232,7 @@ final class EditorViewModel {
                 self.baseOriginalCIImage = sourceCI
                 self.aiUpscaledCIImage = nil
                 self.aiUpscaledSize = nil
+                self.aiResultSummary = ""
                 self.isRunningAIUpscale = false
                 self.aiUpscaleProgress = 0.0
                 self.aiUpscaleStatusText = ""
@@ -306,6 +351,7 @@ final class EditorViewModel {
                 await MainActor.run {
                     self.aiUpscaledCIImage = upscaledCI
                     self.aiUpscaledSize = newSize
+                    self.aiResultSummary = "Real-ESRGAN \(targetFactor.shortTitle): \(Int(newSize.width.rounded())) x \(Int(newSize.height.rounded())) px"
                     self.proxyCIImage = newProxy
                     self.proxySubjectMask = nil
                     self.originalPreviewUIImage = croppedBasePreview
@@ -350,6 +396,7 @@ final class EditorViewModel {
         guard let sourceCI = baseOriginalCIImage, aiUpscaledCIImage != nil else { return }
         aiUpscaledCIImage = nil
         aiUpscaledSize = nil
+        aiResultSummary = ""
         proxyCIImage = engine.makeProxyImage(from: sourceCI, maxDimension: 1400)
         proxySubjectMask = nil
         schedulePreviewRender()
@@ -357,6 +404,320 @@ final class EditorViewModel {
             generateProxySubjectMask()
         }
         showBanner("Đã hoàn nguyên về độ phân giải gốc.", style: .info)
+    }
+
+    // MARK: - AI Face Restoration (GFPGAN CoreML) & Cloud AI (Replicate)
+
+    func refreshGFPGANStatus() {
+        let manager = GFPGANModelManager.shared
+        isGFPGANInstalled = manager.isModelInstalled
+        gfpganDiskSizeMB = Int(manager.installedDiskSizeBytes / 1_048_576)
+    }
+
+    func downloadGFPGANModel() {
+        guard !isDownloadingGFPGAN else { return }
+        isDownloadingGFPGAN = true
+        gfpganDownloadProgress = 0.0
+        gfpganDownloadStatus = "Đang chuẩn bị tải mô hình GFPGAN..."
+
+        gfpganDownloadTask?.cancel()
+        gfpganDownloadTask = Task.detached(priority: .userInitiated) {
+            do {
+                try await GFPGANModelManager.shared.downloadAndInstall { fraction, text in
+                    Task { @MainActor in
+                        self.gfpganDownloadProgress = fraction
+                        self.gfpganDownloadStatus = text
+                    }
+                }
+                await MainActor.run {
+                    self.isDownloadingGFPGAN = false
+                    self.gfpganDownloadProgress = 1.0
+                    self.gfpganDownloadStatus = ""
+                    self.refreshGFPGANStatus()
+                    self.showBanner("Đã cài đặt mô hình phục hồi khuôn mặt GFPGAN.", style: .success)
+                }
+            } catch {
+                let wasCancelled: Bool
+                if error is CancellationError {
+                    wasCancelled = true
+                } else if let faceError = error as? FaceRestorationError, case .cancelled = faceError {
+                    wasCancelled = true
+                } else {
+                    wasCancelled = false
+                }
+                await MainActor.run {
+                    self.isDownloadingGFPGAN = false
+                    self.gfpganDownloadProgress = 0.0
+                    self.gfpganDownloadStatus = ""
+                    self.refreshGFPGANStatus()
+                    if wasCancelled {
+                        self.showBanner("Đã hủy tải mô hình GFPGAN.", style: .info)
+                    } else {
+                        self.showBanner(error.localizedDescription, style: .error)
+                    }
+                }
+            }
+        }
+    }
+
+    func cancelGFPGANDownload() {
+        gfpganDownloadTask?.cancel()
+    }
+
+    func deleteGFPGANModel() {
+        do {
+            try GFPGANModelManager.shared.deleteInstalledModel()
+            refreshGFPGANStatus()
+            showBanner("Đã xóa mô hình GFPGAN khỏi thiết bị.", style: .info)
+        } catch {
+            refreshGFPGANStatus()
+            showBanner(error.localizedDescription, style: .error)
+        }
+    }
+
+    func runFaceRestoration() {
+        guard let sourceCI = baseOriginalCIImage, !isRunningAIUpscale else { return }
+        guard GFPGANModelManager.shared.isModelInstalled else {
+            refreshGFPGANStatus()
+            showBanner(FaceRestorationError.modelNotDownloaded.localizedDescription, style: .error)
+            return
+        }
+
+        let combine = combineFaceWithUpscale
+        let strength = faceRestoreStrength
+        isRunningAIUpscale = true
+        aiUpscaleProgress = 0.0
+        aiUpscaleStatusText = "Đang khởi tạo mô hình AI..."
+
+        let engine = self.engine
+        let currentCrop = self.parameters.crop
+        upscaleTask?.cancel()
+        upscaleTask = Task.detached(priority: .userInitiated) {
+            do {
+                var working = sourceCI
+                if combine {
+                    working = try NeuralUpscalerEngine.shared.upscale(
+                        ciImage: sourceCI,
+                        factor: .x2
+                    ) { completed, total in
+                        let fraction = total > 0 ? Double(completed) / Double(total) : 0.0
+                        Task { @MainActor in
+                            self.aiUpscaleProgress = fraction * 0.65
+                            self.aiUpscaleStatusText = "Đang tăng độ phân giải (\(completed)/\(total))..."
+                        }
+                    }
+                }
+
+                if Task.isCancelled { return }
+                await MainActor.run {
+                    self.aiUpscaleStatusText = "Đang dò và phục hồi khuôn mặt..."
+                }
+
+                var finalCI = working
+                var faceCount = 0
+                do {
+                    let result = try FaceRestorationEngine.shared.restoreFaces(
+                        in: working,
+                        strength: strength
+                    ) { completed, total in
+                        let base = combine ? 0.65 : 0.0
+                        let span = combine ? 0.35 : 1.0
+                        let fraction = total > 0 ? Double(completed) / Double(total) : 0.0
+                        Task { @MainActor in
+                            self.aiUpscaleProgress = base + fraction * span
+                            self.aiUpscaleStatusText = "Đang phục hồi khuôn mặt (\(completed)/\(total))..."
+                        }
+                    }
+                    finalCI = result.image
+                    faceCount = result.restoredFaceCount
+                } catch FaceRestorationError.noFacesDetected {
+                    if !combine {
+                        throw FaceRestorationError.noFacesDetected
+                    }
+                }
+
+                if Task.isCancelled { return }
+                let previews = Self.buildAIResultPreviews(
+                    engine: engine,
+                    resultCI: finalCI,
+                    sourceCI: sourceCI,
+                    crop: currentCrop
+                )
+                let newSize = finalCI.extent.size
+                let sizeText = "\(Int(newSize.width.rounded())) x \(Int(newSize.height.rounded())) px"
+                let summary: String
+                let banner: String
+                if faceCount > 0 {
+                    summary = combine
+                        ? "Phục hồi \(faceCount) khuôn mặt + Real-ESRGAN 2x: \(sizeText)"
+                        : "Phục hồi \(faceCount) khuôn mặt (GFPGAN): \(sizeText)"
+                    banner = "Đã phục hồi \(faceCount) khuôn mặt bằng AI."
+                } else {
+                    summary = "Real-ESRGAN 2x: \(sizeText)"
+                    banner = "Đã tăng nét 2x (không phát hiện khuôn mặt trong ảnh)."
+                }
+
+                await MainActor.run {
+                    self.commitAIResult(
+                        resultCI: finalCI,
+                        previews: previews,
+                        summary: summary,
+                        banner: banner
+                    )
+                }
+            } catch {
+                await MainActor.run {
+                    self.finishAIFailure(error)
+                }
+            }
+        }
+    }
+
+    func refreshReplicateTokenStatus() {
+        if let token = KeychainTokenStore.shared.loadToken() {
+            hasReplicateToken = true
+            maskedReplicateToken = KeychainTokenStore.maskToken(token)
+        } else {
+            hasReplicateToken = false
+            maskedReplicateToken = ""
+        }
+    }
+
+    func saveReplicateToken(_ token: String) {
+        guard KeychainTokenStore.isPlausibleToken(token) else {
+            showBanner("Khóa API không hợp lệ. Hãy dán lại khóa từ replicate.com.", style: .error)
+            return
+        }
+        do {
+            try KeychainTokenStore.shared.saveToken(token)
+            refreshReplicateTokenStatus()
+            showBanner("Đã lưu khóa API Replicate vào Keychain.", style: .success)
+        } catch {
+            showBanner(error.localizedDescription, style: .error)
+        }
+    }
+
+    func clearReplicateToken() {
+        KeychainTokenStore.shared.deleteToken()
+        refreshReplicateTokenStatus()
+        showBanner("Đã xóa khóa API Replicate.", style: .info)
+    }
+
+    func runCloudAIRestore() {
+        guard let sourceCI = baseOriginalCIImage, !isRunningAIUpscale else { return }
+        guard let token = KeychainTokenStore.shared.loadToken(), !token.isEmpty else {
+            refreshReplicateTokenStatus()
+            showBanner(ReplicateCloudError.missingToken.localizedDescription, style: .error)
+            return
+        }
+
+        let options = CloudRestoreOptions(
+            model: cloudAIModel,
+            fidelity: cloudFidelity,
+            upscaleFactor: cloudUpscaleFactor
+        )
+        isRunningAIUpscale = true
+        aiUpscaleProgress = 0.0
+        aiUpscaleStatusText = "Đang kết nối AI Đám mây..."
+
+        let engine = self.engine
+        let currentCrop = self.parameters.crop
+        upscaleTask?.cancel()
+        upscaleTask = Task.detached(priority: .userInitiated) {
+            do {
+                let resultCI = try await ReplicateCloudEngine.shared.restore(
+                    ciImage: sourceCI,
+                    options: options,
+                    apiToken: token
+                ) { fraction, text in
+                    Task { @MainActor in
+                        self.aiUpscaleProgress = fraction
+                        self.aiUpscaleStatusText = text
+                    }
+                }
+
+                if Task.isCancelled { return }
+                let previews = Self.buildAIResultPreviews(
+                    engine: engine,
+                    resultCI: resultCI,
+                    sourceCI: sourceCI,
+                    crop: currentCrop
+                )
+                let newSize = resultCI.extent.size
+                let sizeText = "\(Int(newSize.width.rounded())) x \(Int(newSize.height.rounded())) px"
+                await MainActor.run {
+                    self.commitAIResult(
+                        resultCI: resultCI,
+                        previews: previews,
+                        summary: "AI Đám mây (\(options.model.shortTitle)): \(sizeText)",
+                        banner: "Đã phục hồi ảnh bằng AI Đám mây: \(sizeText)."
+                    )
+                }
+            } catch {
+                await MainActor.run {
+                    self.finishAIFailure(error)
+                }
+            }
+        }
+    }
+
+    nonisolated private static func buildAIResultPreviews(
+        engine: PhotoEditorEngine,
+        resultCI: CIImage,
+        sourceCI: CIImage,
+        crop: CropTransform
+    ) -> (proxy: CIImage, basePreview: UIImage?) {
+        let newProxy = engine.makeProxyImage(from: resultCI, maxDimension: 1800)
+        let baseComparisonProxy = engine.makeProxyImage(from: sourceCI, maxDimension: 1400)
+        let croppedBasePreview = engine.renderUIImage(
+            from: engine.applyCropTransform(crop, to: baseComparisonProxy),
+            parameters: .identity
+        )
+        return (newProxy, croppedBasePreview)
+    }
+
+    private func commitAIResult(
+        resultCI: CIImage,
+        previews: (proxy: CIImage, basePreview: UIImage?),
+        summary: String,
+        banner: String
+    ) {
+        aiUpscaledCIImage = resultCI
+        aiUpscaledSize = resultCI.extent.size
+        aiResultSummary = summary
+        proxyCIImage = previews.proxy
+        proxySubjectMask = nil
+        originalPreviewUIImage = previews.basePreview
+        isRunningAIUpscale = false
+        aiUpscaleProgress = 1.0
+        aiUpscaleStatusText = ""
+        schedulePreviewRender()
+        if parameters.background.isActive {
+            generateProxySubjectMask()
+        }
+        showBanner(banner, style: .success)
+    }
+
+    private func finishAIFailure(_ error: Error) {
+        isRunningAIUpscale = false
+        aiUpscaleProgress = 0.0
+        aiUpscaleStatusText = ""
+
+        let wasCancelled: Bool
+        if error is CancellationError {
+            wasCancelled = true
+        } else if let faceError = error as? FaceRestorationError, case .cancelled = faceError {
+            wasCancelled = true
+        } else if let cloudError = error as? ReplicateCloudError, case .cancelled = cloudError {
+            wasCancelled = true
+        } else if let upscaleError = error as? NeuralUpscalerError, case .cancelled = upscaleError {
+            wasCancelled = true
+        } else {
+            wasCancelled = false
+        }
+        if !wasCancelled {
+            showBanner(error.localizedDescription, style: .error)
+        }
     }
 
     func undo() {
