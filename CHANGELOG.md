@@ -4,8 +4,8 @@ Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại
 
 ## [v1.6.0] - Build 11 - 2026-12-07
 
-- Commit: `PENDING_SHA`
-- GitHub Actions Run: `#PENDING_RUN` (pending)
+- Commit: `61ee0a969e20355b75e4b947473ae4a82d0500fb`
+- GitHub Actions Run: `#47741567952` (success)
 - Mục tiêu thay đổi tóm tắt: Nâng cấp tab `AI Đám mây` (Google Gemini) để tự động tải và hiển thị danh sách mô hình mới nhất hiện có trên chính tài khoản/khóa API đang dùng qua endpoint `GET /v1beta/models` thay vì danh sách cố định, tự lọc các mô hình ảnh và sắp xếp theo phiên bản giảm dần (hỗ trợ nút tải lại, chuyển đổi hiện toàn bộ mô hình, và tự thử lại khi mô hình không nhận tham số `imageSize`/`imageConfig`).
 - Chi tiết kỹ thuật các file đã chỉnh sửa:
   - `Sources/Engine/GeminiCloudEngine.swift`: Thay enum cố định bằng struct `GeminiModelInfo` động; bổ sung `parseModelsPage(from:)`, `sortModels(_:)`, `fetchAvailableModels(apiKey:)` phân trang tới 100 mô hình/trang; bổ sung cơ chế fallback `imageSize` -> bỏ `imageConfig` khi gặp lỗi `400` không tương thích tham số.
@@ -15,7 +15,7 @@ Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại
 - Lệnh hoàn tác mẫu:
 
 ```bash
-git revert PENDING_SHA --no-edit
+git revert 61ee0a969e20355b75e4b947473ae4a82d0500fb --no-edit
 ```
 
 ## [v1.6.0] - Build 10 - 2026-12-07
