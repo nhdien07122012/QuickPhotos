@@ -614,7 +614,7 @@ struct EditorView: View {
                     LabeledContent("Bộ biểu tượng", value: "Sáng / Tối / Clear-Tinted")
                     LabeledContent("Bộ máy ảnh", value: "Core Image + Metal + 3D LUT")
                     LabeledContent("Tách chủ thể", value: "Apple Vision (Ngoại tuyến)")
-                    LabeledContent("Tăng chất lượng AI", value: "Real-ESRGAN, GFPGAN & Cloud AI")
+                    LabeledContent("Tăng chất lượng AI", value: "Real-ESRGAN, GFPGAN & Gemini AI")
                     LabeledContent("Hỗ trợ định dạng", value: "HEIC, JPEG, PNG")
                 }
             }

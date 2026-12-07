@@ -443,97 +443,99 @@ final class PhotoEditorEngineTests: XCTestCase {
         }
     }
 
-    func testReplicateCloudPayloadAndResponseParsing() throws {
-        let imageBytes = Data([0xFF, 0xD8, 0xFF, 0x00, 0x10, 0x4A, 0x46])
-        let body = ReplicateCloudEngine.buildMultipartFileBody(
-            imageData: imageBytes,
-            filename: "photo.jpg",
-            mimeType: "image/jpeg",
-            boundary: "TESTBOUNDARY"
-        )
-        let bodyText = String(data: body, encoding: .isoLatin1) ?? ""
-        XCTAssertTrue(bodyText.contains("--TESTBOUNDARY\r\n"))
-        XCTAssertTrue(bodyText.contains("name=\"content\""))
-        XCTAssertTrue(bodyText.contains("filename=\"photo.jpg\""))
-        XCTAssertTrue(bodyText.contains("Content-Type: image/jpeg"))
-        XCTAssertTrue(bodyText.hasSuffix("--TESTBOUNDARY--\r\n"))
-        XCTAssertNotNil(body.range(of: imageBytes))
+    func testGeminiCloudPayloadAndResponseParsing() throws {
+        XCTAssertEqual(GeminiCloudEngine.closestAspectRatio(for: CGSize(width: 3024, height: 4032)), "3:4")
+        XCTAssertEqual(GeminiCloudEngine.closestAspectRatio(for: CGSize(width: 1920, height: 1080)), "16:9")
+        XCTAssertEqual(GeminiCloudEngine.closestAspectRatio(for: CGSize(width: 1000, height: 1000)), "1:1")
+        XCTAssertEqual(GeminiCloudEngine.closestAspectRatio(for: CGSize(width: 1200, height: 800)), "3:2")
 
-        let codeFormerHigh = ReplicateCloudEngine.buildPredictionInput(
-            imageURL: "https://example.com/a.jpg",
-            options: CloudRestoreOptions(model: .codeFormer, fidelity: 1.7, upscaleFactor: 9)
+        let flash31Payload = GeminiCloudEngine.buildRequestPayload(
+            base64JPEG: "QUJD",
+            aspectRatio: "3:4",
+            options: GeminiRestoreOptions(model: .flash31, fidelity: 0.85, imageSize: .k2)
         )
-        XCTAssertEqual(codeFormerHigh["image"] as? String, "https://example.com/a.jpg")
-        XCTAssertEqual(codeFormerHigh["codeformer_fidelity"] as? Double ?? -1.0, 1.0, accuracy: 0.0001)
-        XCTAssertEqual(codeFormerHigh["upscale"] as? Int, 4)
-        XCTAssertEqual(codeFormerHigh["face_upsample"] as? Bool, true)
+        let gen31 = try XCTUnwrap(flash31Payload["generationConfig"] as? [String: Any])
+        XCTAssertEqual(gen31["responseModalities"] as? [String], ["TEXT", "IMAGE"])
+        let cfg31 = try XCTUnwrap(gen31["imageConfig"] as? [String: Any])
+        XCTAssertEqual(cfg31["aspectRatio"] as? String, "3:4")
+        XCTAssertEqual(cfg31["imageSize"] as? String, "2K")
 
-        let codeFormerLow = ReplicateCloudEngine.buildPredictionInput(
-            imageURL: "u",
-            options: CloudRestoreOptions(model: .codeFormer, fidelity: -0.3, upscaleFactor: 0)
+        let pro3Payload = GeminiCloudEngine.buildRequestPayload(
+            base64JPEG: "QUJD",
+            aspectRatio: "16:9",
+            options: GeminiRestoreOptions(model: .pro3, fidelity: 0.2, imageSize: .k4)
         )
-        XCTAssertEqual(codeFormerLow["codeformer_fidelity"] as? Double ?? -1.0, 0.0, accuracy: 0.0001)
-        XCTAssertEqual(codeFormerLow["upscale"] as? Int, 1)
+        let cfgPro3 = try XCTUnwrap((pro3Payload["generationConfig"] as? [String: Any])?["imageConfig"] as? [String: Any])
+        XCTAssertEqual(cfgPro3["imageSize"] as? String, "4K")
 
-        let clarityFaithful = ReplicateCloudEngine.buildPredictionInput(
-            imageURL: "u",
-            options: CloudRestoreOptions(model: .clarityUpscaler, fidelity: 1.0, upscaleFactor: 2)
+        let flash25Payload = GeminiCloudEngine.buildRequestPayload(
+            base64JPEG: "QUJD",
+            aspectRatio: "1:1",
+            options: GeminiRestoreOptions(model: .flash25, fidelity: 0.5, imageSize: .k2)
         )
-        XCTAssertEqual(clarityFaithful["creativity"] as? Double ?? -1.0, 0.15, accuracy: 0.0001)
-        XCTAssertEqual(clarityFaithful["resemblance"] as? Double ?? -1.0, 1.0, accuracy: 0.0001)
-        XCTAssertEqual(clarityFaithful["scale_factor"] as? Int, 2)
-        XCTAssertEqual(clarityFaithful["output_format"] as? String, "png")
+        let cfg25 = try XCTUnwrap((flash25Payload["generationConfig"] as? [String: Any])?["imageConfig"] as? [String: Any])
+        XCTAssertEqual(cfg25["aspectRatio"] as? String, "1:1")
+        XCTAssertNil(cfg25["imageSize"])
 
-        let clarityCreative = ReplicateCloudEngine.buildPredictionInput(
-            imageURL: "u",
-            options: CloudRestoreOptions(model: .clarityUpscaler, fidelity: 0.0, upscaleFactor: 2)
-        )
-        XCTAssertEqual(clarityCreative["creativity"] as? Double ?? -1.0, 0.5, accuracy: 0.0001)
-        XCTAssertEqual(clarityCreative["resemblance"] as? Double ?? -1.0, 0.5, accuracy: 0.0001)
-
-        let singleOutput = Data("""
-        {"id":"abc","status":"succeeded","output":"https://replicate.delivery/x/out.png"}
+        let sampleBytes = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+        let base64 = sampleBytes.base64EncodedString()
+        let okJSON = Data("""
+        {
+          "candidates": [{
+            "content": {
+              "parts": [
+                {"text": "Done"},
+                {"inlineData": {"mimeType": "image/png", "data": "\(base64)"}}
+              ]
+            },
+            "finishReason": "STOP"
+          }]
+        }
         """.utf8)
-        let single = try ReplicateCloudEngine.parsePredictionStatus(from: singleOutput)
-        XCTAssertEqual(single.id, "abc")
-        XCTAssertTrue(single.isSucceeded)
-        XCTAssertEqual(single.outputURLs, ["https://replicate.delivery/x/out.png"])
+        let decoded = try GeminiCloudEngine.parseGenerateContentResponse(from: okJSON)
+        XCTAssertEqual(decoded, sampleBytes)
 
-        let arrayOutput = Data("""
-        {"id":"def","status":"succeeded","output":["https://replicate.delivery/y/1.png","https://replicate.delivery/y/2.png"]}
+        let promptBlockedJSON = Data("""
+        {"promptFeedback": {"blockReason": "SAFETY"}}
         """.utf8)
-        let multi = try ReplicateCloudEngine.parsePredictionStatus(from: arrayOutput)
-        XCTAssertEqual(multi.outputURLs.count, 2)
-        XCTAssertEqual(multi.outputURLs.first, "https://replicate.delivery/y/1.png")
+        XCTAssertThrowsError(try GeminiCloudEngine.parseGenerateContentResponse(from: promptBlockedJSON)) { err in
+            XCTAssertEqual(err as? GeminiCloudError, .safetyBlocked("SAFETY"))
+        }
 
-        let failedOutput = Data("""
-        {"id":"zzz","status":"failed","error":"boom","output":null}
+        let finishBlockedJSON = Data("""
+        {"candidates": [{"content": {"parts": []}, "finishReason": "IMAGE_SAFETY"}]}
         """.utf8)
-        let failed = try ReplicateCloudEngine.parsePredictionStatus(from: failedOutput)
-        XCTAssertTrue(failed.isFailed)
-        XCTAssertTrue(failed.isTerminal)
-        XCTAssertEqual(failed.errorMessage, "boom")
-        XCTAssertTrue(failed.outputURLs.isEmpty)
+        XCTAssertThrowsError(try GeminiCloudEngine.parseGenerateContentResponse(from: finishBlockedJSON)) { err in
+            XCTAssertEqual(err as? GeminiCloudError, .safetyBlocked("IMAGE_SAFETY"))
+        }
 
-        let processing = try ReplicateCloudEngine.parsePredictionStatus(
-            from: Data("{\"id\":\"p\",\"status\":\"processing\"}".utf8)
-        )
-        XCTAssertFalse(processing.isTerminal)
+        let textOnlyJSON = Data("""
+        {"candidates": [{"content": {"parts": [{"text": "Cannot process"}]}, "finishReason": "STOP"}]}
+        """.utf8)
+        XCTAssertThrowsError(try GeminiCloudEngine.parseGenerateContentResponse(from: textOnlyJSON)) { err in
+            XCTAssertEqual(err as? GeminiCloudError, .noImageReturned("Cannot process"))
+        }
 
-        XCTAssertThrowsError(try ReplicateCloudEngine.parsePredictionStatus(from: Data("{}".utf8)))
+        let badKeyData = Data("""
+        {"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","details":[{"reason":"API_KEY_INVALID"}]}}
+        """.utf8)
+        XCTAssertEqual(GeminiCloudEngine.extractAPIError(from: badKeyData, statusCode: 400), .invalidAPIKey)
+        XCTAssertEqual(GeminiCloudEngine.extractAPIError(from: Data(), statusCode: 429), .quotaExceeded)
+        XCTAssertEqual(GeminiCloudEngine.extractAPIError(from: Data(), statusCode: 403), .unauthorized)
         XCTAssertEqual(AIEnhanceMode.allCases.count, 3)
     }
 
     func testKeychainTokenMaskingAndValidation() {
-        XCTAssertEqual(KeychainTokenStore.maskToken("r8_abcdefgh1234"), "r8_****1234")
+        XCTAssertEqual(KeychainTokenStore.maskToken("AIzaSyDemo1234567890"), "AIza****7890")
+        XCTAssertEqual(KeychainTokenStore.maskToken("r8_123456"), "r8_****3456")
         XCTAssertEqual(KeychainTokenStore.maskToken(""), "")
         XCTAssertEqual(KeychainTokenStore.maskToken("abc"), "****")
-        XCTAssertEqual(KeychainTokenStore.maskToken("  r8_abcdefgh1234  "), "r8_****1234")
+        XCTAssertEqual(KeychainTokenStore.maskToken("  AIzaSyDemo1234567890  "), "AIza****7890")
 
         XCTAssertFalse(KeychainTokenStore.isPlausibleToken(""))
         XCTAssertFalse(KeychainTokenStore.isPlausibleToken("      "))
         XCTAssertFalse(KeychainTokenStore.isPlausibleToken("short"))
-        XCTAssertTrue(KeychainTokenStore.isPlausibleToken("r8_validtoken"))
+        XCTAssertTrue(KeychainTokenStore.isPlausibleToken("AIzaValidKey12345"))
     }
 
     private func makeCenteredMask(width: Int, height: Int, boxSize: Int) -> CIImage {

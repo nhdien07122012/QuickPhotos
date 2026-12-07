@@ -38,7 +38,7 @@ struct EnhancePanelView: View {
         }
         .onAppear {
             viewModel.refreshGFPGANStatus()
-            viewModel.refreshReplicateTokenStatus()
+            viewModel.refreshGeminiAPIKeyStatus()
         }
     }
 
@@ -370,17 +370,17 @@ struct EnhancePanelView: View {
         return "\(ow)x\(oh) -> \(tw)x\(th) px"
     }
 
-    // MARK: - Cloud AI (Replicate)
+    // MARK: - Cloud AI (Google Gemini)
 
     private var cloudPanel: some View {
         VStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Label("AI Đám mây (Replicate)", systemImage: "cloud.bolt")
+                    Label("AI Đám mây (Google Gemini)", systemImage: "cloud.bolt")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
 
-                    Text("Chất lượng gần Remini nhất cho ảnh mờ nặng · Cần mạng và khóa API riêng của bạn")
+                    Text("Khử mờ và tái tạo toàn ảnh · Dùng khóa API từ Google AI Studio")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -393,10 +393,10 @@ struct EnhancePanelView: View {
 
             VStack(alignment: .leading, spacing: 12) {
                 VStack(spacing: 8) {
-                    ForEach(CloudAIModel.allCases) { model in
-                        let isSelected = viewModel.cloudAIModel == model
+                    ForEach(GeminiImageModel.allCases) { model in
+                        let isSelected = viewModel.geminiModel == model
                         Button {
-                            viewModel.cloudAIModel = model
+                            viewModel.geminiModel = model
                         } label: {
                             HStack(spacing: 10) {
                                 VStack(alignment: .leading, spacing: 2) {
@@ -442,31 +442,38 @@ struct EnhancePanelView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                HStack {
-                    Label("Phóng to", systemImage: "arrow.up.left.and.arrow.down.right")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Picker("Phóng to", selection: $viewModel.cloudUpscaleFactor) {
-                        Text("1x").tag(1)
-                        Text("2x").tag(2)
+                if viewModel.geminiModel.supportsImageSize {
+                    HStack {
+                        Label("Độ phân giải", systemImage: "arrow.up.left.and.arrow.down.right")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Picker("Độ phân giải", selection: $viewModel.geminiImageSize) {
+                            ForEach(GeminiImageSize.allCases) { size in
+                                Text(size.title).tag(size)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(width: 150)
                     }
-                    .pickerStyle(.segmented)
-                    .frame(width: 120)
+                } else {
+                    Text("Gemini 2.5 Flash dùng độ phân giải mặc định.")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                 }
 
                 Button {
                     viewModel.runCloudAIRestore()
                 } label: {
-                    Label("Chạy AI Đám mây", systemImage: "cloud.bolt.fill")
+                    Label("Chạy Google Gemini AI", systemImage: "cloud.bolt.fill")
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
                 }
                 .liquidGlassButton(prominent: true, tint: Color.accentColor)
-                .disabled(!viewModel.hasReplicateToken)
+                .disabled(!viewModel.hasGeminiAPIKey)
 
-                Text("Ảnh được thu nhỏ tối đa 1600 px rồi gửi lên máy chủ Replicate để xử lý. Chi phí tính theo lượt trên tài khoản Replicate của bạn. Khóa API được lưu an toàn trong Keychain của iPhone.")
+                Text("Ảnh được thu nhỏ tối đa 1600 px rồi gửi tới máy chủ Google Gemini để xử lý (tính theo hạn mức hoặc credit Google Cloud gắn với khóa API). Khóa API được lưu an toàn trong Keychain của iPhone.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -478,11 +485,11 @@ struct EnhancePanelView: View {
 
     @ViewBuilder
     private var tokenSection: some View {
-        if viewModel.hasReplicateToken && !isEditingToken {
+        if viewModel.hasGeminiAPIKey && !isEditingToken {
             HStack(spacing: 8) {
                 Image(systemName: "checkmark.seal.fill")
                     .foregroundStyle(.green)
-                Text("Đã kết nối: \(viewModel.maskedReplicateToken)")
+                Text("Đã kết nối: \(viewModel.maskedGeminiAPIKey)")
                     .font(.caption.monospaced())
                     .foregroundStyle(.primary)
                 Spacer(minLength: 4)
@@ -492,13 +499,13 @@ struct EnhancePanelView: View {
                 }
                 .font(.caption.weight(.semibold))
                 Button("Xóa", role: .destructive) {
-                    viewModel.clearReplicateToken()
+                    viewModel.clearGeminiAPIKey()
                 }
                 .font(.caption.weight(.semibold))
             }
         } else {
             VStack(alignment: .leading, spacing: 8) {
-                SecureField("Dán khóa API Replicate", text: $tokenInput)
+                SecureField("Dán khóa API Google Gemini (AIza...)", text: $tokenInput)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .font(.footnote.monospaced())
@@ -511,8 +518,8 @@ struct EnhancePanelView: View {
 
                 HStack(spacing: 8) {
                     Button {
-                        viewModel.saveReplicateToken(tokenInput)
-                        if viewModel.hasReplicateToken {
+                        viewModel.saveGeminiAPIKey(tokenInput)
+                        if viewModel.hasGeminiAPIKey {
                             tokenInput = ""
                             isEditingToken = false
                         }
@@ -525,7 +532,7 @@ struct EnhancePanelView: View {
                     .liquidGlassButton(prominent: true, tint: Color.accentColor)
                     .disabled(!KeychainTokenStore.isPlausibleToken(tokenInput))
 
-                    if viewModel.hasReplicateToken {
+                    if viewModel.hasGeminiAPIKey {
                         Button("Hủy") {
                             tokenInput = ""
                             isEditingToken = false
@@ -534,7 +541,7 @@ struct EnhancePanelView: View {
                     }
                 }
 
-                Text("Tạo khóa tại replicate.com/account/api-tokens")
+                Text("Lấy khóa tại aistudio.google.com/apikey")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }

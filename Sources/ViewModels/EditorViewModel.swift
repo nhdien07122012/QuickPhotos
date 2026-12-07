@@ -113,11 +113,11 @@ final class EditorViewModel {
     var faceRestoreStrength: Double = 0.85
     var combineFaceWithUpscale = false
 
-    var cloudAIModel: CloudAIModel = .codeFormer
+    var geminiModel: GeminiImageModel = .flash31
     var cloudFidelity: Double = 0.5
-    var cloudUpscaleFactor: Int = 2
-    var hasReplicateToken = false
-    var maskedReplicateToken = ""
+    var geminiImageSize: GeminiImageSize = .k2
+    var hasGeminiAPIKey = false
+    var maskedGeminiAPIKey = ""
 
     var isExporting = false
     var statusBanner: StatusBanner?
@@ -157,7 +157,7 @@ final class EditorViewModel {
         self.presetStore = presetStore
         self.presets = presetStore.loadAllPresets()
         refreshGFPGANStatus()
-        refreshReplicateTokenStatus()
+        refreshGeminiAPIKeyStatus()
     }
 
     var hasImage: Bool {
@@ -406,7 +406,7 @@ final class EditorViewModel {
         showBanner("Đã hoàn nguyên về độ phân giải gốc.", style: .info)
     }
 
-    // MARK: - AI Face Restoration (GFPGAN CoreML) & Cloud AI (Replicate)
+    // MARK: - AI Face Restoration (GFPGAN CoreML) & Cloud AI (Google Gemini)
 
     func refreshGFPGANStatus() {
         let manager = GFPGANModelManager.shared
@@ -573,62 +573,62 @@ final class EditorViewModel {
         }
     }
 
-    func refreshReplicateTokenStatus() {
+    func refreshGeminiAPIKeyStatus() {
         if let token = KeychainTokenStore.shared.loadToken() {
-            hasReplicateToken = true
-            maskedReplicateToken = KeychainTokenStore.maskToken(token)
+            hasGeminiAPIKey = true
+            maskedGeminiAPIKey = KeychainTokenStore.maskToken(token)
         } else {
-            hasReplicateToken = false
-            maskedReplicateToken = ""
+            hasGeminiAPIKey = false
+            maskedGeminiAPIKey = ""
         }
     }
 
-    func saveReplicateToken(_ token: String) {
+    func saveGeminiAPIKey(_ token: String) {
         guard KeychainTokenStore.isPlausibleToken(token) else {
-            showBanner("Khóa API không hợp lệ. Hãy dán lại khóa từ replicate.com.", style: .error)
+            showBanner("Khóa API không hợp lệ. Hãy dán lại khóa từ Google AI Studio.", style: .error)
             return
         }
         do {
             try KeychainTokenStore.shared.saveToken(token)
-            refreshReplicateTokenStatus()
-            showBanner("Đã lưu khóa API Replicate vào Keychain.", style: .success)
+            refreshGeminiAPIKeyStatus()
+            showBanner("Đã lưu khóa API Google Gemini vào Keychain.", style: .success)
         } catch {
             showBanner(error.localizedDescription, style: .error)
         }
     }
 
-    func clearReplicateToken() {
+    func clearGeminiAPIKey() {
         KeychainTokenStore.shared.deleteToken()
-        refreshReplicateTokenStatus()
-        showBanner("Đã xóa khóa API Replicate.", style: .info)
+        refreshGeminiAPIKeyStatus()
+        showBanner("Đã xóa khóa API Google Gemini.", style: .info)
     }
 
     func runCloudAIRestore() {
         guard let sourceCI = baseOriginalCIImage, !isRunningAIUpscale else { return }
-        guard let token = KeychainTokenStore.shared.loadToken(), !token.isEmpty else {
-            refreshReplicateTokenStatus()
-            showBanner(ReplicateCloudError.missingToken.localizedDescription, style: .error)
+        guard let apiKey = KeychainTokenStore.shared.loadToken(), !apiKey.isEmpty else {
+            refreshGeminiAPIKeyStatus()
+            showBanner(GeminiCloudError.missingAPIKey.localizedDescription, style: .error)
             return
         }
 
-        let options = CloudRestoreOptions(
-            model: cloudAIModel,
+        let options = GeminiRestoreOptions(
+            model: geminiModel,
             fidelity: cloudFidelity,
-            upscaleFactor: cloudUpscaleFactor
+            imageSize: geminiImageSize
         )
         isRunningAIUpscale = true
         aiUpscaleProgress = 0.0
-        aiUpscaleStatusText = "Đang kết nối AI Đám mây..."
+        aiUpscaleStatusText = "Đang kết nối Google Gemini..."
 
         let engine = self.engine
         let currentCrop = self.parameters.crop
         upscaleTask?.cancel()
         upscaleTask = Task.detached(priority: .userInitiated) {
             do {
-                let resultCI = try await ReplicateCloudEngine.shared.restore(
+                let resultCI = try await GeminiCloudEngine.shared.restore(
                     ciImage: sourceCI,
                     options: options,
-                    apiToken: token
+                    apiKey: apiKey
                 ) { fraction, text in
                     Task { @MainActor in
                         self.aiUpscaleProgress = fraction
@@ -649,8 +649,8 @@ final class EditorViewModel {
                     self.commitAIResult(
                         resultCI: resultCI,
                         previews: previews,
-                        summary: "AI Đám mây (\(options.model.shortTitle)): \(sizeText)",
-                        banner: "Đã phục hồi ảnh bằng AI Đám mây: \(sizeText)."
+                        summary: "Google Gemini (\(options.model.shortTitle)): \(sizeText)",
+                        banner: "Đã phục hồi ảnh bằng Google Gemini: \(sizeText)."
                     )
                 }
             } catch {
@@ -708,7 +708,7 @@ final class EditorViewModel {
             wasCancelled = true
         } else if let faceError = error as? FaceRestorationError, case .cancelled = faceError {
             wasCancelled = true
-        } else if let cloudError = error as? ReplicateCloudError, case .cancelled = cloudError {
+        } else if let cloudError = error as? GeminiCloudError, case .cancelled = cloudError {
             wasCancelled = true
         } else if let upscaleError = error as? NeuralUpscalerError, case .cancelled = upscaleError {
             wasCancelled = true

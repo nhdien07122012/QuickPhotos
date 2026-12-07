@@ -12,12 +12,12 @@ enum KeychainTokenError: LocalizedError {
     }
 }
 
-/// Lưu API token của Replicate an toàn trong Keychain (chỉ trên thiết bị này).
+/// Lưu khóa API Google Gemini an toàn trong Keychain (chỉ trên thiết bị này).
 struct KeychainTokenStore: Sendable {
     static let shared = KeychainTokenStore()
 
-    static let defaultService = "com.nhdien.quickphotos.replicate"
-    static let defaultAccount = "api_token"
+    static let defaultService = "com.nhdien.quickphotos.gemini"
+    static let defaultAccount = "api_key"
 
     let service: String
     let account: String
@@ -77,11 +77,17 @@ struct KeychainTokenStore: Sendable {
 
     static func maskToken(_ token: String) -> String {
         let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.count >= 8 else {
-            return trimmed.isEmpty ? "" : "****"
+        guard !trimmed.isEmpty else { return "" }
+        if trimmed.count >= 10 {
+            let prefix = trimmed.prefix(4)
+            let suffix = trimmed.suffix(4)
+            return "\(prefix)****\(suffix)"
         }
-        let prefix = trimmed.prefix(3)
-        let suffix = trimmed.suffix(4)
-        return "\(prefix)****\(suffix)"
+        if trimmed.count >= 8 {
+            let prefix = trimmed.prefix(3)
+            let suffix = trimmed.suffix(4)
+            return "\(prefix)****\(suffix)"
+        }
+        return "****"
     }
 }
