@@ -4,8 +4,8 @@ Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại
 
 ## [v1.8.0] - Build 13 - 2026-12-13
 
-- Commit: `PENDING_SHA`
-- GitHub Actions Run: `#PENDING_RUN` (pending)
+- Commit: `8e1b7b33e2a0083f6f46f490848b955cf82d1695`
+- GitHub Actions Run: `#49122006331` (success)
 - Mục tiêu thay đổi tóm tắt: Bổ sung hai tính năng mới: **Phân tích ảnh mẫu thành bộ lọc** (tải lên một tấm ảnh bất kỳ để tự trích xuất tông màu, ánh sáng, độ tương phản, phai phim, HSL, cân bằng trắng và phân tách sắc độ thành Preset tự lưu) và **Sao lưu & Đồng bộ Preset lên Drive của iPhone** (liên kết/tạo thư mục trên iCloud Drive qua ứng dụng Tệp bằng Security-Scoped Bookmark để tự động sao lưu và khôi phục lại toàn bộ preset nếu gỡ app, kèm xuất/nhập tệp `.json`); đồng thời đưa lối tắt `Từ ảnh mẫu`, `Nhiều ảnh` và `Sao lưu Drive` lên ngay đầu tab `Bộ lọc`.
 - Chi tiết kỹ thuật các file đã chỉnh sửa:
   - `Sources/Engine/ReferenceStyleAnalyzer.swift` (mới): Phân tích ảnh mẫu ngoại tuyến (phân vị độ sáng, độ phai vùng đen, cân bằng trắng trung tính, bão hòa/vibrance, HSL 6 kênh, Color Grading sáng/tối, vignette, clarity) để sinh `StyleAnalysisReport` với công thức `EditParameters` khớp bộ máy `PhotoEditorEngine` + bảng màu và tóm tắt Tiếng Việt.
@@ -17,7 +17,7 @@ Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại
 - Lệnh hoàn tác mẫu:
 
 ```bash
-git revert PENDING_SHA --no-edit
+git revert 8e1b7b33e2a0083f6f46f490848b955cf82d1695 --no-edit
 ```
 
 ## [v1.7.0] - Build 12 - 2026-12-13
