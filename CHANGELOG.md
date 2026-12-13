@@ -2,6 +2,24 @@
 
 Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại đây theo quy tắc bắt buộc trong `AGENTS.md`.
 
+## [v1.8.0] - Build 13 - 2026-12-13
+
+- Commit: `PENDING_SHA`
+- GitHub Actions Run: `#PENDING_RUN` (pending)
+- Mục tiêu thay đổi tóm tắt: Bổ sung hai tính năng mới: **Phân tích ảnh mẫu thành bộ lọc** (tải lên một tấm ảnh bất kỳ để tự trích xuất tông màu, ánh sáng, độ tương phản, phai phim, HSL, cân bằng trắng và phân tách sắc độ thành Preset tự lưu) và **Sao lưu & Đồng bộ Preset lên Drive của iPhone** (liên kết/tạo thư mục trên iCloud Drive qua ứng dụng Tệp bằng Security-Scoped Bookmark để tự động sao lưu và khôi phục lại toàn bộ preset nếu gỡ app, kèm xuất/nhập tệp `.json`); đồng thời đưa lối tắt `Từ ảnh mẫu`, `Nhiều ảnh` và `Sao lưu Drive` lên ngay đầu tab `Bộ lọc`.
+- Chi tiết kỹ thuật các file đã chỉnh sửa:
+  - `Sources/Engine/ReferenceStyleAnalyzer.swift` (mới): Phân tích ảnh mẫu ngoại tuyến (phân vị độ sáng, độ phai vùng đen, cân bằng trắng trung tính, bão hòa/vibrance, HSL 6 kênh, Color Grading sáng/tối, vignette, clarity) để sinh `StyleAnalysisReport` với công thức `EditParameters` khớp bộ máy `PhotoEditorEngine` + bảng màu và tóm tắt Tiếng Việt.
+  - `Sources/Services/PresetStore.swift`, `Sources/Services/PresetBackupManager.swift` (mới), `project.yml`: Thêm `mergeUserPresets(_:)` chống trùng lặp; tạo trình quản lý sao lưu JSON (`PresetBackupArchive`, `PresetBackupDocument`) với `UIDocumentPickerViewController` chọn/tạo thư mục, `NSFileCoordinator`, tự động sao lưu khi lưu/xóa preset và bật khóa `UIFileSharingEnabled` + `LSSupportsOpeningDocumentsInPlace`.
+  - `Sources/Views/Components/ReferenceStyleSheetView.swift` (mới), `Sources/Views/Components/PresetBackupSheetView.swift` (mới): Giao diện Liquid Glass phân tích ảnh mẫu có xem trước trực tiếp + thanh cường độ khớp màu, và giao diện quản lý liên kết/sao lưu/khôi phục thư mục Drive + xuất/nhập tệp `.json`.
+  - `Sources/ViewModels/EditorViewModel.swift`, `Sources/Views/Components/PresetStripView.swift`, `Sources/Views/EditorView.swift`: Tích hợp lưu preset từ ảnh mẫu, tự động sao lưu nền, thanh lối tắt nhanh đầu tab `Bộ lọc`, các mục trong Menu `...`, nút truy cập khi chưa chọn ảnh và thông tin phiên bản.
+  - `Tests/PhotoEditorEngineTests.swift`: Bổ sung `testReferenceStyleAnalyzerExtractsWarmBWAndSplitToneLooks` và `testPresetBackupArchiveEncodeMergeAndFolderSync`.
+  - `Sources/App/AppVersion.swift`, `project.yml`: Nâng phiên bản UI `v1.8` (`1.8.0`) và tăng `BUILD_NUMBER` lên Build 13.
+- Lệnh hoàn tác mẫu:
+
+```bash
+git revert PENDING_SHA --no-edit
+```
+
 ## [v1.7.0] - Build 12 - 2026-12-13
 
 - Commit: `a8ddd172c14bc5a6509d6336332d408343299286`

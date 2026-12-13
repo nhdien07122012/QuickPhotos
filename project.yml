@@ -23,8 +23,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.nhdien.quickphotos
-        MARKETING_VERSION: "1.7.0"
-        CURRENT_PROJECT_VERSION: "12"
+        MARKETING_VERSION: "1.8.0"
+        CURRENT_PROJECT_VERSION: "13"
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -35,6 +35,8 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait"
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "QuickPhotos cần quyền truy cập thư viện để chọn và chỉnh sửa ảnh của bạn."
         INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "QuickPhotos cần quyền để lưu ảnh đã chỉnh sửa vào thư viện ảnh."
+        INFOPLIST_KEY_UIFileSharingEnabled: YES
+        INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: YES
   QuickPhotosTests:
     type: bundle.unit-test
     platform: iOS

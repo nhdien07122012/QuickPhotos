@@ -715,6 +715,76 @@ final class PhotoEditorEngineTests: XCTestCase {
         XCTAssertGreaterThan(thumb.size.height, 0)
     }
 
+    func testReferenceStyleAnalyzerExtractsWarmBWAndSplitToneLooks() throws {
+        let warmFaded = makeSolidCIImage(red: 0.72, green: 0.56, blue: 0.42, width: 100, height: 100)
+        let warmReport = ReferenceStyleAnalyzer.shared.analyze(ciImage: warmFaded)
+        XCTAssertGreaterThan(warmReport.parameters.warmth, 0.08)
+        XCTAssertGreaterThan(warmReport.parameters.fade, 0.03)
+        XCTAssertTrue(warmReport.parameters.crop.isIdentity)
+        XCTAssertFalse(warmReport.parameters.background.isActive)
+        XCTAssertFalse(warmReport.palette.isEmpty)
+        XCTAssertFalse(warmReport.styleSummary.isEmpty)
+
+        let monoTop = makeSolidCIImage(red: 0.85, green: 0.85, blue: 0.85, width: 100, height: 50)
+            .transformed(by: CGAffineTransform(translationX: 0, y: 50))
+        let monoBottom = makeSolidCIImage(red: 0.15, green: 0.15, blue: 0.15, width: 100, height: 50)
+        let monoImage = monoTop.composited(over: monoBottom).cropped(to: CGRect(x: 0, y: 0, width: 100, height: 100))
+        let monoReport = ReferenceStyleAnalyzer.shared.analyze(ciImage: monoImage)
+        XCTAssertLessThanOrEqual(monoReport.parameters.saturation, -0.95)
+
+        let coolShadow = makeSolidCIImage(red: 0.06, green: 0.14, blue: 0.24, width: 100, height: 50)
+        let warmHigh = makeSolidCIImage(red: 0.96, green: 0.84, blue: 0.68, width: 100, height: 50)
+            .transformed(by: CGAffineTransform(translationX: 0, y: 50))
+        let splitImage = warmHigh.composited(over: coolShadow).cropped(to: CGRect(x: 0, y: 0, width: 100, height: 100))
+        let splitReport = ReferenceStyleAnalyzer.shared.analyze(ciImage: splitImage)
+        XCTAssertGreaterThan(splitReport.parameters.colorGrading.shadowSaturation, 0.05)
+        XCTAssertGreaterThan(splitReport.parameters.colorGrading.highlightSaturation, 0.05)
+    }
+
+    func testPresetBackupArchiveEncodeMergeAndFolderSync() throws {
+        let fm = FileManager.default
+        let tempRoot = fm.temporaryDirectory.appendingPathComponent("QuickPhotosBackupTest-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: tempRoot, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: tempRoot) }
+
+        let p1 = PhotoPreset(
+            name: "Phim chiều ấm",
+            parameters: EditParameters(exposure: 0.25, warmth: 0.35, fade: 0.15)
+        )
+        let p2 = PhotoPreset(
+            name: "Chân dung nét",
+            parameters: EditParameters(contrast: 0.20, clarity: 0.30)
+        )
+
+        let writtenURL = try PresetBackupManager.writeArchive(presets: [p1, p2], toFolder: tempRoot, createSubfolder: true)
+        XCTAssertEqual(writtenURL.lastPathComponent, PresetBackupManager.backupFileName)
+        XCTAssertEqual(writtenURL.deletingLastPathComponent().lastPathComponent, PresetBackupManager.defaultSubfolderName)
+        XCTAssertTrue(fm.fileExists(atPath: writtenURL.path))
+
+        let restoredFromParent = try PresetBackupManager.readArchive(fromFolder: tempRoot)
+        let restoredFromSubfolder = try PresetBackupManager.readArchive(fromFolder: writtenURL.deletingLastPathComponent())
+        XCTAssertEqual(restoredFromParent.count, 2)
+        XCTAssertEqual(restoredFromSubfolder.count, 2)
+
+        let storeFile = tempRoot.appendingPathComponent("LocalStore.json")
+        let isolatedStore = PresetStore(fileURL: storeFile)
+
+        let firstMerge = isolatedStore.mergeUserPresets(restoredFromParent)
+        XCTAssertEqual(firstMerge.importedCount, 2)
+        XCTAssertEqual(firstMerge.skippedDuplicateCount, 0)
+        XCTAssertEqual(firstMerge.totalUserPresets, 2)
+
+        let secondMerge = isolatedStore.mergeUserPresets(restoredFromParent)
+        XCTAssertEqual(secondMerge.importedCount, 0)
+        XCTAssertEqual(secondMerge.skippedDuplicateCount, 2)
+        XCTAssertEqual(secondMerge.totalUserPresets, 2)
+
+        let legacyData = try JSONEncoder().encode([p1])
+        let legacyDecoded = try PresetBackupManager.decodePresets(from: legacyData)
+        XCTAssertEqual(legacyDecoded.count, 1)
+        XCTAssertEqual(legacyDecoded.first?.name, "Phim chiều ấm")
+    }
+
     private func makeCenteredMask(width: Int, height: Int, boxSize: Int) -> CIImage {
         let rect = CGRect(x: 0, y: 0, width: width, height: height)
         let black = CIImage(color: .black).cropped(to: rect)

@@ -1,5 +1,11 @@
 import Foundation
 
+struct PresetMergeResult: Equatable, Sendable {
+    let importedCount: Int
+    let skippedDuplicateCount: Int
+    let totalUserPresets: Int
+}
+
 final class PresetStore {
     static let shared = PresetStore()
 
@@ -43,6 +49,49 @@ final class PresetStore {
         var userPresets = loadUserPresets()
         userPresets.removeAll { $0.id == id }
         persist(userPresets)
+    }
+
+    func mergeUserPresets(_ incoming: [PhotoPreset]) -> PresetMergeResult {
+        var existing = loadUserPresets()
+        var imported = 0
+        var skipped = 0
+
+        for raw in incoming {
+            var preset = raw
+            preset.isBuiltIn = false
+            preset.parameters.crop = .identity
+            let trimmedName = preset.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmedName.isEmpty {
+                preset.name = "Preset nhập"
+            } else {
+                preset.name = trimmedName
+            }
+
+            let isDuplicate = existing.contains { current in
+                if current.id == preset.id {
+                    return true
+                }
+                let sameName = current.name.trimmingCharacters(in: .whitespacesAndNewlines) == preset.name
+                return sameName && current.parameters == preset.parameters
+            }
+
+            if isDuplicate {
+                skipped += 1
+            } else {
+                existing.append(preset)
+                imported += 1
+            }
+        }
+
+        if imported > 0 {
+            persist(existing)
+        }
+
+        return PresetMergeResult(
+            importedCount: imported,
+            skippedDuplicateCount: skipped,
+            totalUserPresets: existing.count
+        )
     }
 
     private func persist(_ userPresets: [PhotoPreset]) {

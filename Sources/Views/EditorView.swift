@@ -8,6 +8,8 @@ struct EditorView: View {
     @State private var showExportOptions = false
     @State private var showSavePresetSheet = false
     @State private var showBatchApplySheet = false
+    @State private var showReferenceStyleSheet = false
+    @State private var showPresetBackupSheet = false
     @State private var newPresetName = ""
 
     var body: some View {
@@ -67,6 +69,21 @@ struct EditorView: View {
             ) { result in
                 viewModel.handleBatchCompleted(result)
             }
+        }
+        .sheet(isPresented: $showReferenceStyleSheet) {
+            ReferenceStyleSheetView(
+                currentPreviewProxy: viewModel.currentProxyForStylePreview,
+                hasActiveImage: viewModel.hasImage
+            ) { name, extractedParams, applyImmediately in
+                viewModel.saveAnalyzedPreset(
+                    name: name,
+                    parameters: extractedParams,
+                    applyImmediately: applyImmediately
+                )
+            }
+        }
+        .sheet(isPresented: $showPresetBackupSheet) {
+            PresetBackupSheetView(viewModel: viewModel)
         }
         .confirmationDialog("Tùy chọn xuất ảnh", isPresented: $showExportOptions, titleVisibility: .visible) {
             if viewModel.parameters.background.mode == .transparent {
@@ -167,6 +184,18 @@ struct EditorView: View {
                     }
                     .disabled(viewModel.parameters.isIdentity)
 
+                    Button {
+                        showReferenceStyleSheet = true
+                    } label: {
+                        Label("Tạo bộ lọc từ ảnh mẫu", systemImage: "wand.and.rays")
+                    }
+
+                    Button {
+                        showPresetBackupSheet = true
+                    } label: {
+                        Label("Sao lưu & Đồng bộ Drive", systemImage: "icloud.and.arrow.up")
+                    }
+
                     Divider()
 
                     Button(role: .destructive) {
@@ -202,6 +231,15 @@ struct EditorView: View {
                 .disabled(viewModel.isExporting)
             }
         } else {
+            ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    showPresetBackupSheet = true
+                } label: {
+                    Image(systemName: "icloud.and.arrow.up")
+                }
+                .accessibilityLabel("Sao lưu & Đồng bộ Drive")
+            }
+
             ToolbarItem(placement: .topBarTrailing) {
                 Button(AppVersion.uiVersion) {
                     showVersionSheet = true
@@ -378,6 +416,12 @@ struct EditorView: View {
                 },
                 onOpenBatchApply: {
                     showBatchApplySheet = true
+                },
+                onOpenReferenceAnalyzer: {
+                    showReferenceStyleSheet = true
+                },
+                onOpenBackupSync: {
+                    showPresetBackupSheet = true
                 }
             )
 
@@ -541,6 +585,28 @@ struct EditorView: View {
                         .padding(.vertical, 8)
                 }
                 .liquidGlassButton(prominent: true, tint: Color.accentColor)
+
+                if tab == .filters {
+                    HStack(spacing: 8) {
+                        Button {
+                            showReferenceStyleSheet = true
+                        } label: {
+                            Label("Từ ảnh mẫu", systemImage: "wand.and.rays")
+                                .font(.caption.weight(.semibold))
+                                .padding(.vertical, 6)
+                        }
+                        .liquidGlassButton(prominent: false, tint: Color.accentColor)
+
+                        Button {
+                            showPresetBackupSheet = true
+                        } label: {
+                            Label("Đồng bộ Drive", systemImage: "icloud.and.arrow.down")
+                                .font(.caption.weight(.semibold))
+                                .padding(.vertical, 6)
+                        }
+                        .liquidGlassButton(prominent: false, tint: Color.accentColor)
+                    }
+                }
             }
             .frame(maxWidth: .infinity)
             .padding(24)
@@ -663,6 +729,7 @@ struct EditorView: View {
                     LabeledContent("Tách chủ thể", value: "Apple Vision (Ngoại tuyến)")
                     LabeledContent("Tăng chất lượng AI", value: "Real-ESRGAN, GFPGAN & Gemini AI")
                     LabeledContent("Xử lý hàng loạt", value: "Sao chép & áp dụng bộ lọc nhiều ảnh")
+                    LabeledContent("Phân tích & Sao lưu", value: "Tạo bộ lọc từ ảnh mẫu & Đồng bộ iCloud Drive")
                     LabeledContent("Hỗ trợ định dạng", value: "HEIC, JPEG, PNG")
                 }
             }

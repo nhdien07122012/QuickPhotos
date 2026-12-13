@@ -152,7 +152,25 @@ final class EditorViewModel {
     var exportQuality: Double = 0.92
     var copiedParameters: EditParameters?
 
+    var isBackupFolderLinked = false
+    var backupFolderName: String?
+    var lastBackupDate: Date?
+    var backupUseSubfolder: Bool = PresetBackupManager.shared.useSubfolder {
+        didSet {
+            PresetBackupManager.shared.useSubfolder = backupUseSubfolder
+        }
+    }
+    var autoBackupEnabled: Bool = PresetBackupManager.shared.autoBackupEnabled {
+        didSet {
+            PresetBackupManager.shared.autoBackupEnabled = autoBackupEnabled
+        }
+    }
+
     private static let copiedParametersKey = "QuickPhotos.copiedEditParameters"
+
+    var currentProxyForStylePreview: CIImage? {
+        proxyCIImage
+    }
 
     var hasCopiedParameters: Bool {
         copiedParameters != nil
@@ -202,6 +220,7 @@ final class EditorViewModel {
         }
         refreshGFPGANStatus()
         refreshGeminiAPIKeyStatus()
+        refreshBackupStatus()
     }
 
     var hasImage: Bool {
@@ -914,7 +933,23 @@ final class EditorViewModel {
         activePresetBaseParameters = created.parameters
         presetIntensity = 1.0
         generateThumbnail(for: created)
+        autoBackupIfNeeded()
         showBanner("Đã lưu cài đặt sẵn \"\(created.name)\".", style: .success)
+    }
+
+    func saveAnalyzedPreset(name: String, parameters extracted: EditParameters, applyImmediately: Bool) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let created = presetStore.saveUserPreset(name: trimmed, parameters: extracted)
+        presets = presetStore.loadAllPresets()
+        generateThumbnail(for: created)
+        autoBackupIfNeeded()
+        if applyImmediately && hasImage {
+            applyPreset(created)
+            showBanner("Đã lưu và áp dụng bộ lọc \"\(created.name)\".", style: .success)
+        } else {
+            showBanner("Đã lưu bộ lọc \"\(created.name)\" vào Preset tự lưu.", style: .success)
+        }
     }
 
     func deletePreset(_ preset: PhotoPreset) {
@@ -926,7 +961,81 @@ final class EditorViewModel {
             activePresetID = nil
             activePresetBaseParameters = nil
         }
+        autoBackupIfNeeded()
         showBanner("Đã xóa cài đặt sẵn \"\(preset.name)\".", style: .info)
+    }
+
+    // MARK: - Preset Backup & Drive Sync
+
+    func refreshBackupStatus() {
+        let manager = PresetBackupManager.shared
+        isBackupFolderLinked = manager.isFolderLinked
+        backupFolderName = manager.linkedFolderName
+        lastBackupDate = manager.lastSyncDate
+    }
+
+    func linkBackupFolder(_ url: URL) throws {
+        try PresetBackupManager.shared.linkFolder(url)
+        refreshBackupStatus()
+    }
+
+    func unlinkBackupFolder() {
+        PresetBackupManager.shared.unlinkFolder()
+        refreshBackupStatus()
+    }
+
+    func backupPresetsToDrive() throws {
+        let userOnly = presetStore.loadUserPresets()
+        _ = try PresetBackupManager.shared.backupNow(presets: userOnly)
+        refreshBackupStatus()
+        showBanner("Đã sao lưu \(userOnly.count) preset lên thư mục Drive.", style: .success)
+    }
+
+    func restorePresetsFromLinkedDrive() throws -> PresetMergeResult {
+        let incoming = try PresetBackupManager.shared.restoreFromLinkedFolder()
+        let merge = applyRestoredPresets(incoming)
+        refreshBackupStatus()
+        return merge
+    }
+
+    func restorePresetsFromPickedDriveFolder(_ url: URL) throws -> PresetMergeResult {
+        let incoming = try PresetBackupManager.shared.restoreFromPickedFolder(url, linkAfterRestore: true)
+        let merge = applyRestoredPresets(incoming)
+        refreshBackupStatus()
+        return merge
+    }
+
+    func importPresetsFromJSONFile(_ url: URL) throws -> PresetMergeResult {
+        let incoming = try PresetBackupManager.shared.readPresets(fromPickedJSONFile: url)
+        return applyRestoredPresets(incoming)
+    }
+
+    func makeBackupDocument() throws -> PresetBackupDocument {
+        let userOnly = presetStore.loadUserPresets()
+        return try PresetBackupManager.shared.makeBackupDocument(presets: userOnly)
+    }
+
+    private func applyRestoredPresets(_ incoming: [PhotoPreset]) -> PresetMergeResult {
+        let merge = presetStore.mergeUserPresets(incoming)
+        presets = presetStore.loadAllPresets()
+        if merge.importedCount > 0 {
+            if hasImage {
+                generatePresetThumbnails()
+            }
+            showBanner("Đã khôi phục \(merge.importedCount) bộ lọc vào Preset tự lưu.", style: .success)
+        } else {
+            showBanner("Các bộ lọc đã đồng bộ sẵn trên máy.", style: .info)
+        }
+        return merge
+    }
+
+    private func autoBackupIfNeeded() {
+        let manager = PresetBackupManager.shared
+        guard manager.autoBackupEnabled && manager.isFolderLinked else { return }
+        let userOnly = presetStore.loadUserPresets()
+        if (try? manager.backupNow(presets: userOnly)) != nil {
+            refreshBackupStatus()
+        }
     }
 
     // MARK: - HSL & Color Grading

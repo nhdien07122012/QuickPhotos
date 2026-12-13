@@ -15,9 +15,47 @@ struct PresetStripView: View {
     let onCopyEdits: () -> Void
     let onPasteEdits: () -> Void
     let onOpenBatchApply: () -> Void
+    let onOpenReferenceAnalyzer: () -> Void
+    let onOpenBackupSync: () -> Void
 
     var body: some View {
         VStack(spacing: 14) {
+            // 0. Lối tắt công cụ bộ lọc nhanh (luôn thấy ngay ở đầu tab)
+            HStack(spacing: 8) {
+                Button(action: onOpenReferenceAnalyzer) {
+                    Label("Từ ảnh mẫu", systemImage: "wand.and.rays")
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                }
+                .liquidGlassButton(prominent: false, tint: Color.accentColor)
+
+                Button(action: onOpenBatchApply) {
+                    Label("Nhiều ảnh", systemImage: "photo.stack")
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                }
+                .liquidGlassButton(prominent: false, tint: Color.accentColor)
+                .disabled(!canCopyCurrentEdits)
+
+                Button(action: onOpenBackupSync) {
+                    Label("Sao lưu Drive", systemImage: "icloud.and.arrow.up")
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                }
+                .liquidGlassButton(prominent: false, tint: Color.accentColor)
+            }
+            .padding(10)
+            .background(cardSurface)
+
             // 1. Phần trên: Bộ lọc có sẵn
             VStack(alignment: .leading, spacing: 10) {
                 Label("Bộ lọc có sẵn", systemImage: "camera.filters")
