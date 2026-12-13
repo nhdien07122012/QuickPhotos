@@ -10,6 +10,11 @@ struct PresetStripView: View {
     let onIntensityChanged: (Double) -> Void
     let onRequestSavePreset: () -> Void
     let onDeletePreset: (PhotoPreset) -> Void
+    let canCopyCurrentEdits: Bool
+    let hasCopiedParameters: Bool
+    let onCopyEdits: () -> Void
+    let onPasteEdits: () -> Void
+    let onOpenBatchApply: () -> Void
 
     var body: some View {
         VStack(spacing: 14) {
@@ -85,6 +90,49 @@ struct PresetStripView: View {
                 .padding(.vertical, 8)
                 .background(cardSurface)
             }
+
+            // 4. Sao chép bộ lọc & Áp dụng hàng loạt cho nhiều ảnh
+            VStack(alignment: .leading, spacing: 10) {
+                Label("Sao chép & Áp dụng nhiều ảnh", systemImage: "photo.stack")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+
+                HStack(spacing: 8) {
+                    Button(action: onCopyEdits) {
+                        Label("Sao chép bộ lọc", systemImage: "doc.on.doc")
+                            .font(.caption.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                    }
+                    .liquidGlassButton(prominent: false, tint: Color.accentColor)
+                    .disabled(!canCopyCurrentEdits)
+
+                    Button(action: onPasteEdits) {
+                        Label("Dán bộ lọc", systemImage: "doc.on.clipboard")
+                            .font(.caption.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                    }
+                    .liquidGlassButton(prominent: false, tint: Color.accentColor)
+                    .disabled(!hasCopiedParameters)
+                }
+
+                Button(action: onOpenBatchApply) {
+                    Label("Áp dụng bộ lọc này cho nhiều ảnh", systemImage: "photo.stack.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                }
+                .liquidGlassButton(prominent: true, tint: Color.accentColor)
+                .disabled(!canCopyCurrentEdits)
+
+                Text("Sao chép bộ lọc sang ảnh tiếp theo hoặc chọn cùng lúc nhiều ảnh trong Thư viện để áp dụng chung một công thức.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(12)
+            .background(cardSurface)
         }
     }
 

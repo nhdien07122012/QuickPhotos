@@ -753,3 +753,59 @@ struct EditParameters: Codable, Equatable, Sendable {
         )
     }
 }
+
+struct BatchCopyOptions: Equatable, Sendable {
+    var includeColorAndTone: Bool = true
+    var includeBackground: Bool = false
+    var includeCrop: Bool = false
+
+    var hasAnySelection: Bool {
+        includeColorAndTone || includeBackground || includeCrop
+    }
+}
+
+extension EditParameters {
+    func filtered(with options: BatchCopyOptions) -> EditParameters {
+        var result = options.includeColorAndTone ? self : .identity
+        result.background = options.includeBackground ? background : .identity
+        result.crop = options.includeCrop ? crop : .identity
+        return result
+    }
+
+    var hasColorOrToneEdits: Bool {
+        filtered(with: BatchCopyOptions(includeColorAndTone: true, includeBackground: false, includeCrop: false)) != .identity
+    }
+
+    var activeSummaryTags: [String] {
+        var tags: [String] = []
+        let hasTone = abs(exposure) > 0.0001 || abs(brilliance) > 0.0001 || abs(contrast) > 0.0001
+            || abs(brightness) > 0.0001 || abs(highlights) > 0.0001 || abs(shadows) > 0.0001
+            || abs(whites) > 0.0001 || abs(blacks) > 0.0001 || abs(curveShadows) > 0.0001
+            || abs(curveMidtones) > 0.0001 || abs(curveHighlights) > 0.0001
+        if hasTone {
+            tags.append("Ánh sáng & Sắc độ")
+        }
+
+        let hasColor = abs(warmth) > 0.0001 || abs(tint) > 0.0001 || abs(vibrance) > 0.0001
+            || abs(saturation) > 0.0001 || !hslMix.isIdentity || !colorGrading.isIdentity
+        if hasColor {
+            tags.append("Màu sắc & HSL")
+        }
+
+        let hasEffects = abs(clarity) > 0.0001 || abs(dehaze) > 0.0001 || abs(fade) > 0.0001
+            || abs(grain) > 0.0001 || abs(vignette) > 0.0001 || abs(sharpness) > 0.0001
+            || abs(definition) > 0.0001 || abs(noiseReduction) > 0.0001
+        if hasEffects {
+            tags.append("Hiệu ứng")
+        }
+
+        if background.isActive {
+            tags.append("Nền ảnh")
+        }
+        if !crop.isIdentity {
+            tags.append("Cắt xén")
+        }
+        return tags
+    }
+}
+

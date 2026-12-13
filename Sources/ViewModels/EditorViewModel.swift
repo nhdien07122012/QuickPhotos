@@ -150,6 +150,18 @@ final class EditorViewModel {
     var statusBanner: StatusBanner?
     var exportFormat: ExportFormat = .heic
     var exportQuality: Double = 0.92
+    var copiedParameters: EditParameters?
+
+    private static let copiedParametersKey = "QuickPhotos.copiedEditParameters"
+
+    var hasCopiedParameters: Bool {
+        copiedParameters != nil
+    }
+
+    var activePresetName: String? {
+        guard let activePresetID else { return nil }
+        return presets.first(where: { $0.id == activePresetID })?.name
+    }
 
     private var baseOriginalCIImage: CIImage?
     private var aiUpscaledCIImage: CIImage?
@@ -184,6 +196,10 @@ final class EditorViewModel {
         self.engine = engine
         self.presetStore = presetStore
         self.presets = presetStore.loadAllPresets()
+        if let storedData = UserDefaults.standard.data(forKey: Self.copiedParametersKey),
+           let decoded = try? JSONDecoder().decode(EditParameters.self, from: storedData) {
+            self.copiedParameters = decoded
+        }
         refreshGFPGANStatus()
         refreshGeminiAPIKeyStatus()
     }
@@ -804,6 +820,49 @@ final class EditorViewModel {
         }
         if !wasCancelled {
             showBanner(error.localizedDescription, style: .error)
+        }
+    }
+
+    // MARK: - Copy / Paste & Batch Apply
+
+    func copyCurrentEdits() {
+        var snapshot = parameters
+        snapshot.crop = .identity
+        guard !snapshot.isIdentity else {
+            showBanner("Chưa có bộ lọc hoặc chỉnh sửa nào để sao chép.", style: .info)
+            return
+        }
+        copiedParameters = snapshot
+        if let encoded = try? JSONEncoder().encode(snapshot) {
+            UserDefaults.standard.set(encoded, forKey: Self.copiedParametersKey)
+        }
+        showBanner("Đã sao chép bộ lọc chỉnh sửa.", style: .success)
+    }
+
+    func pasteCopiedEdits() {
+        guard hasImage, let copied = copiedParameters else { return }
+        pushUndoState(parameters)
+        var next = copied
+        next.crop = parameters.crop
+        parameters = next
+        activePresetID = nil
+        activePresetBaseParameters = nil
+        presetIntensity = 1.0
+        if parameters.background.isActive && proxySubjectMask == nil {
+            generateProxySubjectMask()
+        } else {
+            schedulePreviewRender()
+        }
+        showBanner("Đã dán bộ lọc vào ảnh hiện tại.", style: .success)
+    }
+
+    func handleBatchCompleted(_ result: BatchProcessResult) {
+        if result.wasCancelled {
+            showBanner("Đã hủy giữa chừng. Đã lưu \(result.succeeded)/\(result.total) ảnh.", style: .info)
+        } else if result.failed > 0 {
+            showBanner("Đã lưu \(result.succeeded)/\(result.total) ảnh (\(result.failed) lỗi).", style: .info)
+        } else {
+            showBanner("Đã áp dụng bộ lọc cho \(result.succeeded)/\(result.total) ảnh.", style: .success)
         }
     }
 

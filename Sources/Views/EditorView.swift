@@ -7,6 +7,7 @@ struct EditorView: View {
     @State private var showVersionSheet = false
     @State private var showExportOptions = false
     @State private var showSavePresetSheet = false
+    @State private var showBatchApplySheet = false
     @State private var newPresetName = ""
 
     var body: some View {
@@ -56,6 +57,16 @@ struct EditorView: View {
         }
         .sheet(isPresented: $showSavePresetSheet) {
             savePresetSheet
+        }
+        .sheet(isPresented: $showBatchApplySheet) {
+            BatchApplyView(
+                sourceParameters: viewModel.parameters,
+                activePresetName: viewModel.activePresetName,
+                defaultFormat: viewModel.exportFormat,
+                exportQuality: viewModel.exportQuality
+            ) { result in
+                viewModel.handleBatchCompleted(result)
+            }
         }
         .confirmationDialog("Tùy chọn xuất ảnh", isPresented: $showExportOptions, titleVisibility: .visible) {
             if viewModel.parameters.background.mode == .transparent {
@@ -132,6 +143,31 @@ struct EditorView: View {
                     } label: {
                         Label("Lưu thành preset", systemImage: "bookmark.fill")
                     }
+
+                    Divider()
+
+                    Button {
+                        viewModel.copyCurrentEdits()
+                    } label: {
+                        Label("Sao chép bộ lọc", systemImage: "doc.on.doc")
+                    }
+                    .disabled(viewModel.parameters.isIdentity)
+
+                    Button {
+                        viewModel.pasteCopiedEdits()
+                    } label: {
+                        Label("Dán bộ lọc", systemImage: "doc.on.clipboard")
+                    }
+                    .disabled(!viewModel.hasCopiedParameters)
+
+                    Button {
+                        showBatchApplySheet = true
+                    } label: {
+                        Label("Áp dụng cho nhiều ảnh", systemImage: "photo.stack")
+                    }
+                    .disabled(viewModel.parameters.isIdentity)
+
+                    Divider()
 
                     Button(role: .destructive) {
                         viewModel.resetAll()
@@ -331,6 +367,17 @@ struct EditorView: View {
                 },
                 onDeletePreset: { preset in
                     viewModel.deletePreset(preset)
+                },
+                canCopyCurrentEdits: !viewModel.parameters.isIdentity,
+                hasCopiedParameters: viewModel.hasCopiedParameters,
+                onCopyEdits: {
+                    viewModel.copyCurrentEdits()
+                },
+                onPasteEdits: {
+                    viewModel.pasteCopiedEdits()
+                },
+                onOpenBatchApply: {
+                    showBatchApplySheet = true
                 }
             )
 
@@ -615,6 +662,7 @@ struct EditorView: View {
                     LabeledContent("Bộ máy ảnh", value: "Core Image + Metal + 3D LUT")
                     LabeledContent("Tách chủ thể", value: "Apple Vision (Ngoại tuyến)")
                     LabeledContent("Tăng chất lượng AI", value: "Real-ESRGAN, GFPGAN & Gemini AI")
+                    LabeledContent("Xử lý hàng loạt", value: "Sao chép & áp dụng bộ lọc nhiều ảnh")
                     LabeledContent("Hỗ trợ định dạng", value: "HEIC, JPEG, PNG")
                 }
             }

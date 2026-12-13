@@ -2,6 +2,25 @@
 
 Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại đây theo quy tắc bắt buộc trong `AGENTS.md`.
 
+## [v1.7.0] - Build 12 - 2026-12-13
+
+- Commit: `PENDING_SHA`
+- GitHub Actions Run: `#PENDING_RUN` (pending)
+- Mục tiêu thay đổi tóm tắt: Bổ sung tính năng **Sao chép bộ lọc & Áp dụng hàng loạt cho nhiều ảnh** (`Sao chép bộ lọc` / `Dán bộ lọc` và chọn nhiều ảnh trong Thư viện để áp dụng chung một công thức chỉnh ảnh), hỗ trợ xem trước ảnh thu nhỏ đã áp bộ lọc, chọn lọc thành phần sao chép (`Ánh sáng/Màu sắc/Hiệu ứng`, `Tách nền`, `Cắt xén`), giữ nguyên EXIF/GPS gốc của từng ảnh và xử lý tuần tự an toàn RAM trên iPhone.
+- Chi tiết kỹ thuật các file đã chỉnh sửa:
+  - `Sources/Models/EditParameters.swift`: Bổ sung `BatchCopyOptions`, `filtered(with:)`, `hasColorOrToneEdits` và `activeSummaryTags`.
+  - `Sources/Services/PhotoLibraryService.swift`: Tách helper `ensureAddOnlyAuthorization()` để xin quyền lưu Thư viện một lần trước khi xử lý hàng loạt.
+  - `Sources/Engine/BatchEditProcessor.swift` (mới): Tạo bộ xử lý tuần tự từng ảnh trong `autoreleasepool` (`processSinglePhotoData`, `renderPreviewThumbnail`, `processAndSave`), hỗ trợ hủy giữa chừng và báo tiến trình.
+  - `Sources/Views/Components/BatchApplyView.swift` (mới): Màn hình Liquid Glass chọn tối đa 50 ảnh (`PhotosPicker`), xem trước tối đa 12 thumbnail đã áp bộ lọc, tùy chọn thành phần sao chép, chọn định dạng xuất (`HEIC`/`JPEG`/`PNG`), thanh tiến trình và tóm tắt kết quả.
+  - `Sources/ViewModels/EditorViewModel.swift`, `Sources/Views/Components/PresetStripView.swift`, `Sources/Views/EditorView.swift`: Thêm `copyCurrentEdits`, `pasteCopiedEdits` (lưu tạm vào `UserDefaults`), card `Sao chép & Áp dụng nhiều ảnh` dưới tab `Bộ lọc`, các mục menu trên thanh công cụ và dòng thông tin trong bảng Phiên bản.
+  - `Tests/PhotoEditorEngineTests.swift`: Bổ sung `testBatchCopyOptionsFilteringAndSummaryTags` và `testBatchProcessorAppliesSameFilterToMultiplePhotos`.
+  - `Sources/App/AppVersion.swift`, `project.yml`: Nâng phiên bản UI `v1.7` (`1.7.0`) và tăng `BUILD_NUMBER` lên Build 12.
+- Lệnh hoàn tác mẫu:
+
+```bash
+git revert PENDING_SHA --no-edit
+```
+
 ## [v1.6.0] - Build 11 - 2026-12-07
 
 - Commit: `61ee0a969e20355b75e4b947473ae4a82d0500fb`

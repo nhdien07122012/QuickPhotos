@@ -16,11 +16,15 @@ enum PhotoLibraryError: LocalizedError {
 }
 
 enum PhotoLibraryService {
-    static func saveImageData(_ data: Data, format: ExportFormat) async throws {
+    static func ensureAddOnlyAuthorization() async throws {
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else {
             throw PhotoLibraryError.permissionDenied
         }
+    }
+
+    static func saveImageData(_ data: Data, format: ExportFormat) async throws {
+        try await ensureAddOnlyAuthorization()
 
         let tempURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("QuickPhotos-\(UUID().uuidString)")

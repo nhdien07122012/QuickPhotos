@@ -647,6 +647,74 @@ final class PhotoEditorEngineTests: XCTestCase {
         XCTAssertTrue(KeychainTokenStore.isPlausibleToken("AIzaValidKey12345"))
     }
 
+    func testBatchCopyOptionsFilteringAndSummaryTags() {
+        var params = EditParameters()
+        params.exposure = 0.5
+        params.warmth = 0.4
+        params.vignette = 0.3
+        params.crop.aspectRatio = .square
+        params.background.mode = .blur
+
+        let colorOnly = params.filtered(
+            with: BatchCopyOptions(includeColorAndTone: true, includeBackground: false, includeCrop: false)
+        )
+        XCTAssertEqual(colorOnly.exposure, 0.5, accuracy: 0.0001)
+        XCTAssertEqual(colorOnly.warmth, 0.4, accuracy: 0.0001)
+        XCTAssertEqual(colorOnly.vignette, 0.3, accuracy: 0.0001)
+        XCTAssertTrue(colorOnly.crop.isIdentity)
+        XCTAssertFalse(colorOnly.background.isActive)
+
+        let withBackground = params.filtered(
+            with: BatchCopyOptions(includeColorAndTone: true, includeBackground: true, includeCrop: false)
+        )
+        XCTAssertTrue(withBackground.background.isActive)
+        XCTAssertTrue(withBackground.crop.isIdentity)
+
+        let cropOnly = params.filtered(
+            with: BatchCopyOptions(includeColorAndTone: false, includeBackground: false, includeCrop: true)
+        )
+        XCTAssertEqual(cropOnly.exposure, 0.0, accuracy: 0.0001)
+        XCTAssertFalse(cropOnly.hasColorOrToneEdits)
+        XCTAssertEqual(cropOnly.crop.aspectRatio, .square)
+
+        let tags = params.activeSummaryTags
+        XCTAssertEqual(tags, ["Ánh sáng & Sắc độ", "Màu sắc & HSL", "Hiệu ứng", "Nền ảnh", "Cắt xén"])
+    }
+
+    func testBatchProcessorAppliesSameFilterToMultiplePhotos() throws {
+        let gray1 = makeSolidCIImage(red: 0.4, green: 0.4, blue: 0.4, width: 80, height: 60)
+        let gray2 = makeSolidCIImage(red: 0.4, green: 0.4, blue: 0.4, width: 60, height: 90)
+        let cg1 = try XCTUnwrap(engine.renderCGImage(from: gray1, parameters: .identity))
+        let cg2 = try XCTUnwrap(engine.renderCGImage(from: gray2, parameters: .identity))
+        let data1 = try XCTUnwrap(UIImage(cgImage: cg1).jpegData(compressionQuality: 0.95))
+        let data2 = try XCTUnwrap(UIImage(cgImage: cg2).jpegData(compressionQuality: 0.95))
+
+        var filter = EditParameters()
+        filter.exposure = 0.6
+        filter.warmth = 0.7
+
+        let out1 = try XCTUnwrap(BatchEditProcessor.processSinglePhotoData(data1, parameters: filter, format: .jpeg))
+        let out2 = try XCTUnwrap(BatchEditProcessor.processSinglePhotoData(data2, parameters: filter, format: .jpeg))
+
+        let img1 = try XCTUnwrap(UIImage(data: out1.data)?.cgImage)
+        let img2 = try XCTUnwrap(UIImage(data: out2.data)?.cgImage)
+        XCTAssertEqual(img1.width, 80)
+        XCTAssertEqual(img1.height, 60)
+        XCTAssertEqual(img2.width, 60)
+        XCTAssertEqual(img2.height, 90)
+
+        let p1 = sampleRGBA(in: img1, x: 40, y: 30)
+        let p2 = sampleRGBA(in: img2, x: 30, y: 45)
+        XCTAssertGreaterThan(p1.r, p1.b)
+        XCTAssertGreaterThan(p2.r, p2.b)
+        XCTAssertGreaterThan(p1.r, 120)
+        XCTAssertGreaterThan(p2.r, 120)
+
+        let thumb = try XCTUnwrap(BatchEditProcessor.renderPreviewThumbnail(from: data1, parameters: filter))
+        XCTAssertGreaterThan(thumb.size.width, 0)
+        XCTAssertGreaterThan(thumb.size.height, 0)
+    }
+
     private func makeCenteredMask(width: Int, height: Int, boxSize: Int) -> CIImage {
         let rect = CGRect(x: 0, y: 0, width: width, height: height)
         let black = CIImage(color: .black).cropped(to: rect)
