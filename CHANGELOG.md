@@ -4,8 +4,8 @@ Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại
 
 ## [v1.7.0] - Build 12 - 2026-12-13
 
-- Commit: `PENDING_SHA`
-- GitHub Actions Run: `#PENDING_RUN` (pending)
+- Commit: `a8ddd172c14bc5a6509d6336332d408343299286`
+- GitHub Actions Run: `#49112564020` (success)
 - Mục tiêu thay đổi tóm tắt: Bổ sung tính năng **Sao chép bộ lọc & Áp dụng hàng loạt cho nhiều ảnh** (`Sao chép bộ lọc` / `Dán bộ lọc` và chọn nhiều ảnh trong Thư viện để áp dụng chung một công thức chỉnh ảnh), hỗ trợ xem trước ảnh thu nhỏ đã áp bộ lọc, chọn lọc thành phần sao chép (`Ánh sáng/Màu sắc/Hiệu ứng`, `Tách nền`, `Cắt xén`), giữ nguyên EXIF/GPS gốc của từng ảnh và xử lý tuần tự an toàn RAM trên iPhone.
 - Chi tiết kỹ thuật các file đã chỉnh sửa:
   - `Sources/Models/EditParameters.swift`: Bổ sung `BatchCopyOptions`, `filtered(with:)`, `hasColorOrToneEdits` và `activeSummaryTags`.
@@ -18,7 +18,7 @@ Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại
 - Lệnh hoàn tác mẫu:
 
 ```bash
-git revert PENDING_SHA --no-edit
+git revert a8ddd172c14bc5a6509d6336332d408343299286 --no-edit
 ```
 
 ## [v1.6.0] - Build 11 - 2026-12-07
