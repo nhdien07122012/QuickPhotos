@@ -184,14 +184,22 @@ final class EditorViewModel {
     private var baseOriginalCIImage: CIImage?
     private var aiUpscaledCIImage: CIImage?
     private var proxyCIImage: CIImage?
+    private var interactiveProxyCIImage: CIImage?
+    private var baseComparisonProxyCIImage: CIImage?
     private var proxySubjectMask: CIImage?
     private var originalMetadata: [CFString: Any]?
+
+    var liveDisplayCIImage: CIImage?
+    var isInteractivelyEditing = false
+    var activeHUDLabel: String?
 
     private var undoStack: [EditParameters] = []
     private var redoStack: [EditParameters] = []
     private var pendingUndoSnapshot: EditParameters?
 
     private var renderTask: Task<Void, Never>?
+    private var histogramTask: Task<Void, Never>?
+    private var lastHistogramUpdate: Date = .distantPast
     private var upscaleTask: Task<Void, Never>?
     private var geminiModelsTask: Task<Void, Never>?
     private var gfpganDownloadTask: Task<Void, Never>?
@@ -242,6 +250,14 @@ final class EditorViewModel {
         return renderedPreviewUIImage ?? originalPreviewUIImage
     }
 
+    var displayedCIImage: CIImage? {
+        if isComparingOriginal {
+            guard let base = baseComparisonProxyCIImage ?? proxyCIImage else { return nil }
+            return engine.applyCropTransform(parameters.crop, to: base)
+        }
+        return liveDisplayCIImage ?? proxyCIImage
+    }
+
     var builtInPresets: [PhotoPreset] {
         presets.filter(\.isBuiltIn)
     }
@@ -286,7 +302,8 @@ final class EditorViewModel {
                 return
             }
 
-            let proxyCI = engine.makeProxyImage(from: sourceCI, maxDimension: 1400)
+            let proxyCI = engine.rasterizeProxyImage(from: sourceCI, maxDimension: 1400)
+            let fastProxyCI = engine.rasterizeProxyImage(from: proxyCI, maxDimension: 768)
             let metadata = MetadataPreserver.extractMetadata(from: data)
             let initialPreview = engine.renderUIImage(from: proxyCI, parameters: .identity)
             let initialHist = shouldComputeHistogram ? engine.computeHistogram(from: proxyCI) : nil
@@ -301,6 +318,11 @@ final class EditorViewModel {
                 self.aiUpscaleStatusText = ""
                 self.originalImageSize = sourceCI.extent.size
                 self.proxyCIImage = proxyCI
+                self.interactiveProxyCIImage = fastProxyCI
+                self.baseComparisonProxyCIImage = proxyCI
+                self.liveDisplayCIImage = proxyCI
+                self.isInteractivelyEditing = false
+                self.activeHUDLabel = nil
                 self.proxySubjectMask = nil
                 self.maskErrorMessage = nil
                 self.isGeneratingMask = false
@@ -323,6 +345,7 @@ final class EditorViewModel {
     }
 
     func beginSliderEditing() {
+        isInteractivelyEditing = true
         if pendingUndoSnapshot == nil {
             pendingUndoSnapshot = parameters
         }
@@ -331,10 +354,16 @@ final class EditorViewModel {
     func updateParameter(_ value: Double, for control: AdjustmentControl) {
         parameters.setValue(value, for: control)
         activePresetID = nil
+        let scaled = Int((parameters.value(for: control) * 100).rounded())
+        let signed = scaled > 0 ? "+\(scaled)" : "\(scaled)"
+        activeHUDLabel = scaled == 0 ? control.title.uppercased() : "\(control.title.uppercased()) \(signed)"
         schedulePreviewRender()
     }
 
     func endSliderEditing() {
+        isInteractivelyEditing = false
+        activeHUDLabel = nil
+        schedulePreviewRender()
         guard let snapshot = pendingUndoSnapshot else { return }
         pendingUndoSnapshot = nil
         guard snapshot != parameters else { return }
@@ -403,8 +432,9 @@ final class EditorViewModel {
                 }
 
                 if Task.isCancelled { return }
-                let newProxy = engine.makeProxyImage(from: upscaledCI, maxDimension: 1800)
-                let baseComparisonProxy = engine.makeProxyImage(from: sourceCI, maxDimension: 1400)
+                let newProxy = engine.rasterizeProxyImage(from: upscaledCI, maxDimension: 1800)
+                let fastProxy = engine.rasterizeProxyImage(from: newProxy, maxDimension: 768)
+                let baseComparisonProxy = engine.rasterizeProxyImage(from: sourceCI, maxDimension: 1400)
                 let croppedBasePreview = engine.renderUIImage(
                     from: engine.applyCropTransform(currentCrop, to: baseComparisonProxy),
                     parameters: .identity
@@ -416,6 +446,8 @@ final class EditorViewModel {
                     self.aiUpscaledSize = newSize
                     self.aiResultSummary = "Real-ESRGAN \(targetFactor.shortTitle): \(Int(newSize.width.rounded())) x \(Int(newSize.height.rounded())) px"
                     self.proxyCIImage = newProxy
+                    self.interactiveProxyCIImage = fastProxy
+                    self.baseComparisonProxyCIImage = baseComparisonProxy
                     self.proxySubjectMask = nil
                     self.originalPreviewUIImage = croppedBasePreview
                     self.isRunningAIUpscale = false
@@ -460,7 +492,10 @@ final class EditorViewModel {
         aiUpscaledCIImage = nil
         aiUpscaledSize = nil
         aiResultSummary = ""
-        proxyCIImage = engine.makeProxyImage(from: sourceCI, maxDimension: 1400)
+        let rasterized = engine.rasterizeProxyImage(from: sourceCI, maxDimension: 1400)
+        proxyCIImage = rasterized
+        interactiveProxyCIImage = engine.rasterizeProxyImage(from: rasterized, maxDimension: 768)
+        baseComparisonProxyCIImage = rasterized
         proxySubjectMask = nil
         schedulePreviewRender()
         if parameters.background.isActive {
@@ -788,19 +823,20 @@ final class EditorViewModel {
         resultCI: CIImage,
         sourceCI: CIImage,
         crop: CropTransform
-    ) -> (proxy: CIImage, basePreview: UIImage?) {
-        let newProxy = engine.makeProxyImage(from: resultCI, maxDimension: 1800)
-        let baseComparisonProxy = engine.makeProxyImage(from: sourceCI, maxDimension: 1400)
+    ) -> (proxy: CIImage, fastProxy: CIImage, baseProxy: CIImage, basePreview: UIImage?) {
+        let newProxy = engine.rasterizeProxyImage(from: resultCI, maxDimension: 1800)
+        let fastProxy = engine.rasterizeProxyImage(from: newProxy, maxDimension: 768)
+        let baseComparisonProxy = engine.rasterizeProxyImage(from: sourceCI, maxDimension: 1400)
         let croppedBasePreview = engine.renderUIImage(
             from: engine.applyCropTransform(crop, to: baseComparisonProxy),
             parameters: .identity
         )
-        return (newProxy, croppedBasePreview)
+        return (newProxy, fastProxy, baseComparisonProxy, croppedBasePreview)
     }
 
     private func commitAIResult(
         resultCI: CIImage,
-        previews: (proxy: CIImage, basePreview: UIImage?),
+        previews: (proxy: CIImage, fastProxy: CIImage, baseProxy: CIImage, basePreview: UIImage?),
         summary: String,
         banner: String
     ) {
@@ -808,6 +844,8 @@ final class EditorViewModel {
         aiUpscaledSize = resultCI.extent.size
         aiResultSummary = summary
         proxyCIImage = previews.proxy
+        interactiveProxyCIImage = previews.fastProxy
+        baseComparisonProxyCIImage = previews.baseProxy
         proxySubjectMask = nil
         originalPreviewUIImage = previews.basePreview
         isRunningAIUpscale = false
@@ -915,13 +953,32 @@ final class EditorViewModel {
         schedulePreviewRender()
     }
 
+    func beginPresetIntensityEditing() {
+        isInteractivelyEditing = true
+        if pendingUndoSnapshot == nil {
+            pendingUndoSnapshot = parameters
+        }
+    }
+
     func updatePresetIntensity(_ intensity: Double) {
         presetIntensity = min(max(intensity, 0.0), 1.0)
         guard let base = activePresetBaseParameters else { return }
         var interpolated = base.interpolated(amount: presetIntensity)
         interpolated.crop = parameters.crop
         parameters = interpolated
+        let pct = Int((presetIntensity * 100).rounded())
+        activeHUDLabel = "CƯỜNG ĐỘ BỘ LỌC \(pct)%"
         schedulePreviewRender()
+    }
+
+    func endPresetIntensityEditing() {
+        isInteractivelyEditing = false
+        activeHUDLabel = nil
+        schedulePreviewRender()
+        guard let snapshot = pendingUndoSnapshot else { return }
+        pendingUndoSnapshot = nil
+        guard snapshot != parameters else { return }
+        pushUndoState(snapshot)
     }
 
     func saveCurrentAsPreset(name: String) {
@@ -1234,41 +1291,62 @@ final class EditorViewModel {
     }
 
     private func schedulePreviewRender() {
-        guard let proxyCIImage else { return }
-        let baseSource = baseOriginalCIImage
-        let isAIApplied = aiUpscaledCIImage != nil
+        guard let fullProxy = proxyCIImage else { return }
+        let fastDraft = isInteractivelyEditing
+        let sourceCI = (fastDraft ? interactiveProxyCIImage : fullProxy) ?? fullProxy
         let currentParameters = parameters
         let engine = self.engine
         let shouldComputeHistogram = self.showHistogram
         let mask = self.proxySubjectMask
 
-        renderTask?.cancel()
-        renderTask = Task.detached(priority: .userInitiated) {
-            if Task.isCancelled { return }
-            let processed = engine.apply(currentParameters, to: proxyCIImage, subjectMask: mask)
-            if Task.isCancelled { return }
-            let rendered = engine.renderUIImage(from: proxyCIImage, parameters: currentParameters, subjectMask: mask)
-            let hist = shouldComputeHistogram ? engine.computeHistogram(from: processed) : nil
-            if Task.isCancelled { return }
+        // Cập nhật đồ thị Core Image trực tiếp cho Metal GPU (< 1ms, không giật khung hình).
+        let liveProcessed = engine.apply(currentParameters, to: sourceCI, subjectMask: mask, fastDraft: fastDraft)
+        self.liveDisplayCIImage = liveProcessed
 
-            let comparisonSource: CIImage
-            if isAIApplied, let baseSource {
-                comparisonSource = engine.makeProxyImage(from: baseSource, maxDimension: 1400)
-            } else {
-                comparisonSource = proxyCIImage
+        // Throttled histogram update
+        let now = Date()
+        if shouldComputeHistogram && (!fastDraft || now.timeIntervalSince(lastHistogramUpdate) >= 0.12) {
+            lastHistogramUpdate = now
+            let histInput = engine.apply(
+                currentParameters,
+                to: interactiveProxyCIImage ?? sourceCI,
+                subjectMask: mask,
+                fastDraft: true
+            )
+            histogramTask?.cancel()
+            histogramTask = Task.detached(priority: .userInitiated) {
+                if Task.isCancelled { return }
+                let hist = engine.computeHistogram(from: histInput)
+                if Task.isCancelled { return }
+                await MainActor.run {
+                    if !Task.isCancelled {
+                        self.histogramData = hist
+                    }
+                }
             }
+        }
+
+        // Chỉ render UIImage fallback khi người dùng thả tay (không còn kéo thanh trượt).
+        if fastDraft {
+            renderTask?.cancel()
+            return
+        }
+
+        let baseProxy = baseComparisonProxyCIImage ?? fullProxy
+        renderTask?.cancel()
+        renderTask = Task.detached(priority: .utility) {
+            if Task.isCancelled { return }
+            let rendered = engine.renderUIImage(from: fullProxy, parameters: currentParameters, subjectMask: mask)
             let basePreview = engine.renderUIImage(
-                from: engine.applyCropTransform(currentParameters.crop, to: comparisonSource),
+                from: engine.applyCropTransform(currentParameters.crop, to: baseProxy),
                 parameters: .identity
             )
+            if Task.isCancelled { return }
 
             await MainActor.run {
                 if !Task.isCancelled {
                     self.renderedPreviewUIImage = rendered
                     self.originalPreviewUIImage = basePreview
-                    if shouldComputeHistogram {
-                        self.histogramData = hist
-                    }
                 }
             }
         }

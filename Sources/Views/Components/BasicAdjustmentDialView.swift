@@ -12,8 +12,46 @@ struct BasicAdjustmentDialView: View {
     let onValueChanged: (AdjustmentControl, Double) -> Void
     let onResetControl: (AdjustmentControl) -> Void
 
+    private var activeValue: Double {
+        parameters.value(for: selectedControl)
+    }
+
+    private var isActiveModified: Bool {
+        abs(activeValue - selectedControl.defaultValue) > 0.005
+    }
+
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Label(selectedControl.title, systemImage: selectedControl.symbolName)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.primary)
+
+                Text(formattedValue(activeValue))
+                    .font(.caption.monospacedDigit().weight(.bold))
+                    .foregroundStyle(isActiveModified ? Color.accentColor : Color.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 2)
+                    .background(
+                        Capsule()
+                            .fill(isActiveModified ? Color.accentColor.opacity(0.14) : AppTheme.dialFill)
+                    )
+
+                Spacer()
+
+                if isActiveModified {
+                    Button {
+                        onResetControl(selectedControl)
+                    } label: {
+                        Label("Đặt lại", systemImage: "arrow.counterclockwise")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 16)
+
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 14) {
@@ -35,13 +73,14 @@ struct BasicAdjustmentDialView: View {
                         }
                     }
                     .padding(.horizontal, 18)
-                    .padding(.vertical, 4)
+                    .padding(.vertical, 2)
                 }
             }
 
             RulerScrubberView(
-                value: parameters.value(for: selectedControl),
+                value: activeValue,
                 range: selectedControl.range,
+                defaultValue: selectedControl.defaultValue,
                 onEditingChanged: onEditingChanged,
                 onValueChanged: { newVal in
                     onValueChanged(selectedControl, newVal)
@@ -60,12 +99,12 @@ struct BasicAdjustmentDialView: View {
                 ZStack {
                     Circle()
                         .fill(AppTheme.dialFill)
-                        .frame(width: 50, height: 50)
+                        .frame(width: 48, height: 48)
                     Circle()
                         .strokeBorder(AppTheme.dialBorder, lineWidth: 1.2)
-                        .frame(width: 50, height: 50)
+                        .frame(width: 48, height: 48)
                     Image(systemName: "wand.and.stars")
-                        .font(.system(size: 18, weight: .medium))
+                        .font(.system(size: 17, weight: .medium))
                         .foregroundStyle(.primary)
                 }
                 Text("Tự động")
@@ -84,19 +123,19 @@ struct BasicAdjustmentDialView: View {
                 ZStack {
                     Circle()
                         .fill(isAIUpscaleApplied ? Color.accentColor.opacity(0.18) : AppTheme.dialFill)
-                        .frame(width: 50, height: 50)
+                        .frame(width: 48, height: 48)
                     Circle()
                         .strokeBorder(
                             isAIUpscaleApplied ? Color.accentColor : AppTheme.dialBorder,
                             lineWidth: isAIUpscaleApplied ? 1.8 : 1.2
                         )
-                        .frame(width: 50, height: 50)
+                        .frame(width: 48, height: 48)
                     if isRunningAIUpscale {
                         ProgressView()
                             .controlSize(.small)
                     } else {
                         Image(systemName: "sparkles.rectangle.stack")
-                            .font(.system(size: 18, weight: .medium))
+                            .font(.system(size: 17, weight: .medium))
                             .foregroundStyle(isAIUpscaleApplied ? Color.accentColor : Color.primary)
                     }
                 }
@@ -121,33 +160,33 @@ struct BasicAdjustmentDialView: View {
             ZStack {
                 Circle()
                     .fill(isSelected ? AppTheme.dialSelectedFill : AppTheme.dialFill)
-                    .frame(width: 50, height: 50)
+                    .frame(width: 48, height: 48)
 
                 Circle()
                     .strokeBorder(
                         isSelected ? AppTheme.dialSelectedBorder : AppTheme.dialBorder,
                         lineWidth: isSelected ? 1.8 : 1.0
                     )
-                    .frame(width: 50, height: 50)
+                    .frame(width: 48, height: 48)
 
                 if isModified {
                     Circle()
                         .trim(from: 0, to: progress)
                         .stroke(
                             val >= 0 ? Color.accentColor : Color.orange,
-                            style: StrokeStyle(lineWidth: 2.6, lineCap: .round)
+                            style: StrokeStyle(lineWidth: 2.5, lineCap: .round)
                         )
                         .rotationEffect(.degrees(-90))
-                        .frame(width: 48, height: 48)
+                        .frame(width: 46, height: 46)
                 }
 
                 if isModified && isSelected {
                     Text(formattedValue(val))
-                        .font(.system(size: 12, weight: .bold, design: .rounded).monospacedDigit())
+                        .font(.system(size: 11.5, weight: .bold, design: .rounded).monospacedDigit())
                         .foregroundStyle(.primary)
                 } else {
                     Image(systemName: control.symbolName)
-                        .font(.system(size: 18, weight: .medium))
+                        .font(.system(size: 17, weight: .medium))
                         .foregroundStyle(isSelected ? Color.primary : (isModified ? Color.accentColor : Color.primary.opacity(0.82)))
                 }
             }
@@ -156,7 +195,7 @@ struct BasicAdjustmentDialView: View {
                 .font(.system(size: 10, weight: isSelected ? .semibold : .regular))
                 .foregroundStyle(isSelected ? Color.primary : Color.secondary)
                 .lineLimit(1)
-                .frame(width: 60)
+                .frame(width: 58)
         }
     }
 

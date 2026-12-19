@@ -48,7 +48,24 @@ final class PhotoEditorEngine: @unchecked Sendable {
         return filter.outputImage ?? ciImage
     }
 
-    func apply(_ parameters: EditParameters, to inputImage: CIImage, subjectMask: CIImage? = nil) -> CIImage {
+    func rasterizeProxyImage(from ciImage: CIImage, maxDimension: CGFloat = 1400) -> CIImage {
+        autoreleasepool {
+            let scaled = normalizeOrigin(of: makeProxyImage(from: ciImage, maxDimension: maxDimension))
+            let extent = scaled.extent
+            guard !extent.isEmpty,
+                  let cgImage = context.createCGImage(scaled, from: extent, format: .RGBA8, colorSpace: srgbColorSpace) else {
+                return scaled
+            }
+            return normalizeOrigin(of: CIImage(cgImage: cgImage))
+        }
+    }
+
+    func apply(
+        _ parameters: EditParameters,
+        to inputImage: CIImage,
+        subjectMask: CIImage? = nil,
+        fastDraft: Bool = false
+    ) -> CIImage {
         var current = applyCropTransform(parameters.crop, to: inputImage)
         let targetExtent = current.extent
 
@@ -181,10 +198,15 @@ final class PhotoEditorEngine: @unchecked Sendable {
         }
 
         if !parameters.hslMix.isIdentity || !parameters.colorGrading.isIdentity {
-            let cubeData = ColorCubeBuilder.cubeData(hsl: parameters.hslMix, grading: parameters.colorGrading)
+            let cubeDimension = fastDraft ? ColorCubeBuilder.fastDimension : ColorCubeBuilder.dimension
+            let cubeData = ColorCubeBuilder.cubeData(
+                hsl: parameters.hslMix,
+                grading: parameters.colorGrading,
+                dimension: cubeDimension
+            )
             let cubeFilter = CIFilter.colorCubeWithColorSpace()
             cubeFilter.inputImage = current
-            cubeFilter.cubeDimension = Float(ColorCubeBuilder.dimension)
+            cubeFilter.cubeDimension = Float(cubeDimension)
             cubeFilter.cubeData = cubeData
             cubeFilter.colorSpace = srgbColorSpace
             if let output = cubeFilter.outputImage {
@@ -202,7 +224,7 @@ final class PhotoEditorEngine: @unchecked Sendable {
             }
         }
 
-        if parameters.noiseReduction > 0.0001 {
+        if !fastDraft && parameters.noiseReduction > 0.0001 {
             let nr = CIFilter.noiseReduction()
             nr.inputImage = current
             nr.noiseLevel = Float(parameters.noiseReduction * 0.05)
@@ -406,13 +428,17 @@ final class PhotoEditorEngine: @unchecked Sendable {
         return image
     }
 
-    func renderCGImage(from ciImage: CIImage, parameters: EditParameters, subjectMask: CIImage? = nil) -> CGImage? {
-        let processed = apply(parameters, to: ciImage, subjectMask: subjectMask)
-        let extent = processed.extent
+    func renderCGImage(from processedCIImage: CIImage) -> CGImage? {
+        let extent = processedCIImage.extent
         guard !extent.isEmpty else {
             return nil
         }
-        return context.createCGImage(processed, from: extent, format: .RGBA8, colorSpace: srgbColorSpace)
+        return context.createCGImage(processedCIImage, from: extent, format: .RGBA8, colorSpace: srgbColorSpace)
+    }
+
+    func renderCGImage(from ciImage: CIImage, parameters: EditParameters, subjectMask: CIImage? = nil) -> CGImage? {
+        let processed = apply(parameters, to: ciImage, subjectMask: subjectMask)
+        return renderCGImage(from: processed)
     }
 
     func renderUIImage(from ciImage: CIImage, parameters: EditParameters, subjectMask: CIImage? = nil) -> UIImage? {

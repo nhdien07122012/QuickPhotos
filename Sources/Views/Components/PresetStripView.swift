@@ -7,6 +7,7 @@ struct PresetStripView: View {
     let activePresetID: UUID?
     @Binding var intensity: Double
     let onSelectPreset: (PhotoPreset) -> Void
+    let onIntensityEditingChanged: (Bool) -> Void
     let onIntensityChanged: (Double) -> Void
     let onRequestSavePreset: () -> Void
     let onDeletePreset: (PhotoPreset) -> Void
@@ -67,6 +68,45 @@ struct PresetStripView: View {
             .padding(12)
             .background(cardSurface)
 
+            // Thanh cường độ bộ lọc bằng thước kéo mượt (hiển thị ngay dưới Bộ lọc khi đang chọn)
+            if activePresetID != nil {
+                VStack(spacing: 6) {
+                    HStack {
+                        Label("Cường độ bộ lọc", systemImage: "slider.horizontal.3")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        Text("\(Int((intensity * 100).rounded()))%")
+                            .font(.caption.monospacedDigit().weight(.bold))
+                            .foregroundStyle(Color.accentColor)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 2)
+                            .background(
+                                Capsule()
+                                    .fill(Color.accentColor.opacity(0.14))
+                            )
+                    }
+
+                    RulerScrubberView(
+                        value: intensity,
+                        range: 0.0...1.0,
+                        defaultValue: 1.0,
+                        onEditingChanged: onIntensityEditingChanged,
+                        onValueChanged: { newValue in
+                            onIntensityChanged(newValue)
+                        },
+                        onReset: {
+                            onIntensityEditingChanged(true)
+                            onIntensityChanged(1.0)
+                            onIntensityEditingChanged(false)
+                        }
+                    )
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(cardSurface)
+            }
+
             // 2. Phần dưới: Khu vực riêng cho Preset tự lưu
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
@@ -103,33 +143,7 @@ struct PresetStripView: View {
             .padding(12)
             .background(cardSurface)
 
-            // 3. Thanh cường độ khi đang chọn một bộ lọc hoặc preset
-            if activePresetID != nil {
-                VStack(spacing: 4) {
-                    HStack {
-                        Text("Cường độ bộ lọc")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Text("\(Int((intensity * 100).rounded()))%")
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(Color.accentColor)
-                    }
-                    Slider(
-                        value: Binding(
-                            get: { intensity },
-                            set: { onIntensityChanged($0) }
-                        ),
-                        in: 0.0...1.0
-                    )
-                    .tint(Color.accentColor)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(cardSurface)
-            }
-
-            // 4. Sao chép bộ lọc & Áp dụng hàng loạt cho nhiều ảnh
+            // 3. Sao chép bộ lọc & Áp dụng hàng loạt cho nhiều ảnh
             VStack(alignment: .leading, spacing: 10) {
                 Label("Sao chép & Áp dụng nhiều ảnh", systemImage: "photo.stack")
                     .font(.subheadline.weight(.semibold))
@@ -195,11 +209,19 @@ struct PresetStripView: View {
                                         }
                                 }
                             }
-                            .frame(width: 68, height: 68)
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .frame(width: 74, height: 74)
+                            .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
                             .overlay {
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .stroke(isSelected ? Color.accentColor : AppTheme.cardBorder, lineWidth: isSelected ? 2.2 : 0.8)
+                                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                    .stroke(isSelected ? Color.accentColor : AppTheme.cardBorder, lineWidth: isSelected ? 2.4 : 0.8)
+                            }
+                            .overlay(alignment: .bottomTrailing) {
+                                if isSelected {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(.white, Color.accentColor)
+                                        .padding(4)
+                                }
                             }
 
                             if allowDelete && !preset.isBuiltIn {

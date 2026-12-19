@@ -251,12 +251,13 @@ struct EditorView: View {
     private func editorContent(for tab: EditorTab) -> some View {
         GeometryReader { geometry in
             let isAdjustTab = (tab == .adjust)
-            let canvasRatio: CGFloat = isAdjustTab ? 0.64 : 0.48
+            let canvasRatio: CGFloat = isAdjustTab ? 0.65 : 0.52
 
             VStack(spacing: 8) {
                 ZStack(alignment: .topTrailing) {
                     ZoomableImageCanvas(
                         image: viewModel.displayedUIImage,
+                        liveCIImage: viewModel.displayedCIImage,
                         isLoading: viewModel.isLoadingPhoto,
                         showTransparencyGrid: viewModel.parameters.background.mode == .transparent && !viewModel.isComparingOriginal,
                         isComparingOriginal: $viewModel.isComparingOriginal
@@ -277,6 +278,9 @@ struct EditorView: View {
                         aiProgressCanvasBadge
                             .padding(.bottom, 10)
                             .padding(.horizontal, 12)
+                    } else if let hud = viewModel.activeHUDLabel, !viewModel.isComparingOriginal {
+                        hudCapsule(text: hud)
+                            .padding(.bottom, 10)
                     } else if isAdjustTab && !viewModel.isComparingOriginal {
                         activeControlBadge
                             .padding(.bottom, 10)
@@ -319,17 +323,6 @@ struct EditorView: View {
                     )
                     .padding(.top, 2)
                 } else {
-                    HStack(spacing: 6) {
-                        Image(systemName: "hand.tap")
-                            .font(.caption2)
-                        Text("Giữ ảnh xem gốc · Chạm đúp thanh trượt để đặt lại")
-                            .font(.caption2)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.85)
-                    }
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 12)
-
                     ScrollView {
                         tabContentView(for: tab)
                             .padding(.horizontal, 12)
@@ -372,7 +365,11 @@ struct EditorView: View {
             ? control.title.uppercased()
             : "\(control.title.uppercased()) \(scaled > 0 ? "+\(scaled)" : "\(scaled)")"
 
-        return Text(labelText)
+        return hudCapsule(text: labelText)
+    }
+
+    private func hudCapsule(text: String) -> some View {
+        Text(text)
             .font(.caption.weight(.semibold).monospacedDigit())
             .foregroundStyle(.primary)
             .padding(.horizontal, 12)
@@ -395,6 +392,13 @@ struct EditorView: View {
                 intensity: $viewModel.presetIntensity,
                 onSelectPreset: { preset in
                     viewModel.applyPreset(preset)
+                },
+                onIntensityEditingChanged: { editing in
+                    if editing {
+                        viewModel.beginPresetIntensityEditing()
+                    } else {
+                        viewModel.endPresetIntensityEditing()
+                    }
                 },
                 onIntensityChanged: { intensity in
                     viewModel.updatePresetIntensity(intensity)
@@ -578,6 +582,12 @@ struct EditorView: View {
                         .multilineTextAlignment(.center)
                 }
 
+                HStack(spacing: 8) {
+                    featurePill(symbol: "bolt.fill", text: "Metal 120Hz")
+                    featurePill(symbol: "wand.and.rays", text: "Ảnh mẫu AI")
+                    featurePill(symbol: "icloud.and.arrow.up", text: "Đồng bộ Drive")
+                }
+
                 PhotosPicker(selection: $selectedItem, matching: .images) {
                     Label("Chọn ảnh từ Thư viện", systemImage: "photo.on.rectangle.angled")
                         .font(.subheadline.weight(.semibold))
@@ -621,6 +631,18 @@ struct EditorView: View {
                 .padding(.bottom, 12)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func featurePill(symbol: String, text: String) -> some View {
+        Label(text, systemImage: symbol)
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(
+                Capsule()
+                    .fill(AppTheme.dialFill)
+            )
     }
 
     private func emptyTitle(for tab: EditorTab) -> String {
@@ -725,7 +747,7 @@ struct EditorView: View {
                     LabeledContent("Thiết kế giao diện", value: "Liquid Glass (iOS 26+)")
                     LabeledContent("Chế độ hiển thị", value: "Tự động theo hệ thống (Sáng / Tối)")
                     LabeledContent("Bộ biểu tượng", value: "Sáng / Tối / Clear-Tinted")
-                    LabeledContent("Bộ máy ảnh", value: "Core Image + Metal + 3D LUT")
+                    LabeledContent("Bộ máy ảnh", value: "Metal Live Preview + Core Image + 3D LUT")
                     LabeledContent("Tách chủ thể", value: "Apple Vision (Ngoại tuyến)")
                     LabeledContent("Tăng chất lượng AI", value: "Real-ESRGAN, GFPGAN & Gemini AI")
                     LabeledContent("Xử lý hàng loạt", value: "Sao chép & áp dụng bộ lọc nhiều ảnh")

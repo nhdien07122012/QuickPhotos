@@ -785,6 +785,64 @@ final class PhotoEditorEngineTests: XCTestCase {
         XCTAssertEqual(legacyDecoded.first?.name, "Phim chiều ấm")
     }
 
+    func testRasterizedProxyAndFastDraftRendering() throws {
+        let wide = makeSolidCIImage(red: 0.45, green: 0.55, blue: 0.65, width: 600, height: 300)
+        let proxy = engine.rasterizeProxyImage(from: wide, maxDimension: 200)
+        XCTAssertEqual(proxy.extent.origin.x, 0, accuracy: 0.01)
+        XCTAssertEqual(proxy.extent.origin.y, 0, accuracy: 0.01)
+        XCTAssertEqual(proxy.extent.width, 200, accuracy: 1.0)
+        XCTAssertEqual(proxy.extent.height, 100, accuracy: 1.0)
+
+        var grading = ColorGradingParameters.identity
+        grading.highlightHue = 40
+        grading.highlightSaturation = 0.5
+
+        let fastData = ColorCubeBuilder.cubeData(hsl: .identity, grading: grading, dimension: ColorCubeBuilder.fastDimension)
+        XCTAssertEqual(fastData.count, 16 * 16 * 16 * 4 * MemoryLayout<Float>.size)
+
+        let fullData = ColorCubeBuilder.cubeData(hsl: .identity, grading: grading)
+        XCTAssertEqual(fullData.count, 24 * 24 * 24 * 4 * MemoryLayout<Float>.size)
+
+        var params = EditParameters()
+        params.warmth = 0.6
+        params.noiseReduction = 0.5
+        params.colorGrading = grading
+
+        let fastCI = engine.apply(params, to: proxy, fastDraft: true)
+        let fastCG = try XCTUnwrap(engine.renderCGImage(from: fastCI))
+        let fastPixel = sampleRGBA(in: fastCG, x: 100, y: 50)
+        XCTAssertGreaterThan(fastPixel.r, fastPixel.b)
+    }
+
+    func testMetalPreviewAspectFitRectCalculation() {
+        let landscape = MetalImagePreviewView.aspectFitRect(
+            imageSize: CGSize(width: 1600, height: 900),
+            in: CGSize(width: 1000, height: 1000)
+        )
+        XCTAssertEqual(landscape.width, 1000, accuracy: 0.01)
+        XCTAssertEqual(landscape.height, 562.5, accuracy: 0.01)
+        XCTAssertEqual(landscape.origin.x, 0, accuracy: 0.01)
+        XCTAssertEqual(landscape.origin.y, 218.75, accuracy: 0.01)
+
+        let portrait = MetalImagePreviewView.aspectFitRect(
+            imageSize: CGSize(width: 900, height: 1600),
+            in: CGSize(width: 1000, height: 1000)
+        )
+        XCTAssertEqual(portrait.height, 1000, accuracy: 0.01)
+        XCTAssertEqual(portrait.width, 562.5, accuracy: 0.01)
+        XCTAssertEqual(portrait.origin.x, 218.75, accuracy: 0.01)
+        XCTAssertEqual(portrait.origin.y, 0, accuracy: 0.01)
+
+        let square = MetalImagePreviewView.aspectFitRect(
+            imageSize: CGSize(width: 500, height: 500),
+            in: CGSize(width: 1000, height: 600)
+        )
+        XCTAssertEqual(square.width, 600, accuracy: 0.01)
+        XCTAssertEqual(square.height, 600, accuracy: 0.01)
+        XCTAssertEqual(square.origin.x, 200, accuracy: 0.01)
+        XCTAssertEqual(square.origin.y, 0, accuracy: 0.01)
+    }
+
     private func makeCenteredMask(width: Int, height: Int, boxSize: Int) -> CIImage {
         let rect = CGRect(x: 0, y: 0, width: width, height: height)
         let black = CIImage(color: .black).cropped(to: rect)

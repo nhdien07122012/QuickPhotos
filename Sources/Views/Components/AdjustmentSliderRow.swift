@@ -34,9 +34,15 @@ struct AdjustmentSliderRow: View {
                 Spacer()
 
                 Text(formattedValue)
-                    .font(.caption.monospacedDigit())
+                    .font(.caption.monospacedDigit().weight(isModified ? .semibold : .regular))
                     .foregroundStyle(isModified ? Color.accentColor : Color.secondary)
-                    .frame(minWidth: 38, alignment: .trailing)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 2)
+                    .background(
+                        Capsule()
+                            .fill(isModified ? Color.accentColor.opacity(0.14) : Color.clear)
+                    )
+                    .frame(minWidth: 42, alignment: .trailing)
 
                 Button(action: onReset) {
                     Image(systemName: "arrow.counterclockwise")

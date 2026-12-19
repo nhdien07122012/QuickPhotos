@@ -2,6 +2,24 @@
 
 Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại đây theo quy tắc bắt buộc trong `AGENTS.md`.
 
+## [v1.9.0] - Build 14 - 2026-12-19
+
+- Commit: `PENDING_SHA`
+- GitHub Actions Run: `#PENDING_RUN` (pending)
+- Mục tiêu thay đổi tóm tắt: Tối ưu độ mượt khi chỉnh thông số và kéo thanh cường độ lên chuẩn **Metal GPU Live Preview (60–120 FPS)** tương tự ứng dụng Ảnh mặc định iPhone (hết giật lag khi kéo), đồng thời tinh chỉnh giao diện trực quan hơn (thước kéo `RulerScrubberView` cho cường độ bộ lọc, thanh dẫn nổi bật, rung haptic chuẩn bị sẵn, nút mắt so sánh ảnh gốc nổi trên khung ảnh, nhãn HUD giá trị trực tiếp và mở rộng diện tích hiển thị ảnh).
+- Chi tiết kỹ thuật các file đã chỉnh sửa:
+  - `Sources/Views/Components/MetalImagePreviewView.swift` (mới), `Sources/Views/Components/ZoomableImageCanvas.swift`: Hiển thị trực tiếp `CIImage` lên `MTKView` qua `CIContext(mtlCommandQueue:)` giữ trong suốt nền; bổ sung nút mắt nhấn giữ so sánh ảnh gốc và badge mức phóng đại (`1.x`–`5.0x`).
+  - `Sources/Engine/ColorCubeBuilder.swift`, `Sources/Engine/PhotoEditorEngine.swift`: Hỗ trợ `fastDimension` (`16^3` LUT khi kéo, `24^3` khi thả tay/xuất ảnh), `rasterizeProxyImage` (rasterize sẵn proxy `1400 px` & `768 px` một lần khi nạp ảnh) và chế độ `fastDraft` bỏ qua tạm thời `CINoiseReduction` lúc đang kéo tay.
+  - `Sources/ViewModels/EditorViewModel.swift`: Cập nhật đồ thị `CIImage` đồng bộ trực tiếp không qua `CGImage` trên CPU mỗi khung hình khi kéo; chuyển tác vụ `UIImage` fallback và `histogram` (throttle `120 ms`) sang nền chỉ khi rảnh hoặc thả tay; bổ sung `beginPresetIntensityEditing`, `endPresetIntensityEditing` và `activeHUDLabel`.
+  - `Sources/Views/Components/RulerScrubberView.swift`, `Sources/Views/Components/BasicAdjustmentDialView.swift`, `Sources/Views/Components/PresetStripView.swift`, `Sources/Views/Components/AdjustmentSliderRow.swift`, `Sources/Views/EditorView.swift`: Chuẩn bị sẵn `ScrubberHaptics`, thêm 41 vạch chia + thanh dẫn nối về vị trí mặc định, thay thanh kéo `Cường độ bộ lọc` bằng `RulerScrubberView` mượt và đặt ngay dưới `Bộ lọc có sẵn`, làm rõ badge giá trị và mở rộng khung ảnh (`0.65` / `0.52`).
+  - `Tests/PhotoEditorEngineTests.swift`: Bổ sung `testRasterizedProxyAndFastDraftRendering` và `testMetalPreviewAspectFitRectCalculation`.
+  - `Sources/App/AppVersion.swift`, `project.yml`: Nâng phiên bản UI `v1.9` (`1.9.0`) và tăng `BUILD_NUMBER` lên Build 14.
+- Lệnh hoàn tác mẫu:
+
+```bash
+git revert PENDING_SHA --no-edit
+```
+
 ## [v1.8.0] - Build 13 - 2026-12-13
 
 - Commit: `8e1b7b33e2a0083f6f46f490848b955cf82d1695`

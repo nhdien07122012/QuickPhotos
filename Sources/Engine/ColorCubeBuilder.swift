@@ -2,17 +2,24 @@ import Foundation
 
 enum ColorCubeBuilder {
     static let dimension = 24
+    static let fastDimension = 16
 
     private struct CacheKey: Hashable {
         let hsl: HSLColorMix
         let grading: ColorGradingParameters
+        let dimension: Int
     }
 
     private static let lock = NSLock()
     private static var cache: [CacheKey: Data] = [:]
 
-    static func cubeData(hsl: HSLColorMix, grading: ColorGradingParameters) -> Data {
-        let key = CacheKey(hsl: hsl, grading: grading)
+    static func cubeData(
+        hsl: HSLColorMix,
+        grading: ColorGradingParameters,
+        dimension: Int = ColorCubeBuilder.dimension
+    ) -> Data {
+        let safeDim = max(dimension, 8)
+        let key = CacheKey(hsl: hsl, grading: grading, dimension: safeDim)
         lock.lock()
         if let existing = cache[key] {
             lock.unlock()
@@ -20,10 +27,10 @@ enum ColorCubeBuilder {
         }
         lock.unlock()
 
-        let data = buildCubeData(hsl: hsl, grading: grading)
+        let data = buildCubeData(hsl: hsl, grading: grading, dimension: safeDim)
 
         lock.lock()
-        if cache.count > 16 {
+        if cache.count > 24 {
             cache.removeAll()
         }
         cache[key] = data
@@ -31,8 +38,7 @@ enum ColorCubeBuilder {
         return data
     }
 
-    private static func buildCubeData(hsl: HSLColorMix, grading: ColorGradingParameters) -> Data {
-        let n = dimension
+    private static func buildCubeData(hsl: HSLColorMix, grading: ColorGradingParameters, dimension n: Int) -> Data {
         var floats = [Float]()
         floats.reserveCapacity(n * n * n * 4)
 
