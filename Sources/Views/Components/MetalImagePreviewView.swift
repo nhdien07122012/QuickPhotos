@@ -107,13 +107,18 @@ struct MetalImagePreviewView: UIViewRepresentable {
                     outputImage = clearBackground
                 }
 
-                ciContext.render(
-                    outputImage,
-                    to: drawable.texture,
+                let destination = CIRenderDestination(
+                    width: Int(drawableSize.width),
+                    height: Int(drawableSize.height),
+                    pixelFormat: view.colorPixelFormat,
                     commandBuffer: commandBuffer,
-                    bounds: drawableBounds,
-                    colorSpace: srgbColorSpace
+                    mtlTextureProvider: { () -> MTLTexture in
+                        drawable.texture
+                    }
                 )
+                destination.colorSpace = srgbColorSpace
+                destination.isFlipped = true
+                _ = try? ciContext.startTask(toRender: outputImage, to: destination)
                 commandBuffer.present(drawable)
                 commandBuffer.commit()
             }
