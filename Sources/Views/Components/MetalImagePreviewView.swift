@@ -6,7 +6,7 @@ import SwiftUI
 struct MetalImagePreviewView: UIViewRepresentable {
     let ciImage: CIImage?
 
-    static func aspectFitRect(imageSize: CGSize, in containerSize: CGSize) -> CGRect {
+    nonisolated static func aspectFitRect(imageSize: CGSize, in containerSize: CGSize) -> CGRect {
         guard imageSize.width > 0, imageSize.height > 0,
               containerSize.width > 0, containerSize.height > 0 else {
             return .zero

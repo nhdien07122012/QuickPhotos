@@ -1,7 +1,6 @@
 import SwiftUI
 import UIKit
 
-@MainActor
 private final class ScrubberHaptics {
     private let selection = UISelectionFeedbackGenerator()
     private let tick = UIImpactFeedbackGenerator(style: .light)
