@@ -786,8 +786,8 @@ final class PhotoEditorEngineTests: XCTestCase {
     }
 
     func testRasterizedProxyAndFastDraftRendering() throws {
-        let wide = makeSolidCIImage(red: 0.45, green: 0.55, blue: 0.65, width: 600, height: 300)
-        let proxy = engine.rasterizeProxyImage(from: wide, maxDimension: 200)
+        let neutral = makeSolidCIImage(red: 0.5, green: 0.5, blue: 0.5, width: 600, height: 300)
+        let proxy = engine.rasterizeProxyImage(from: neutral, maxDimension: 200)
         XCTAssertEqual(proxy.extent.origin.x, 0, accuracy: 0.01)
         XCTAssertEqual(proxy.extent.origin.y, 0, accuracy: 0.01)
         XCTAssertEqual(proxy.extent.width, 200, accuracy: 1.0)
