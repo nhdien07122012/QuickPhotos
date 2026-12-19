@@ -4,8 +4,8 @@ Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại
 
 ## [v1.9.0] - Build 14 - 2026-12-19
 
-- Commit: `PENDING_SHA`
-- GitHub Actions Run: `#PENDING_RUN` (pending)
+- Commit: `e2a3e304f881890710760d57277c67e93728b533`
+- GitHub Actions Run: `#50503107653` (success)
 - Mục tiêu thay đổi tóm tắt: Tối ưu độ mượt khi chỉnh thông số và kéo thanh cường độ lên chuẩn **Metal GPU Live Preview (60–120 FPS)** tương tự ứng dụng Ảnh mặc định iPhone (hết giật lag khi kéo), đồng thời tinh chỉnh giao diện trực quan hơn (thước kéo `RulerScrubberView` cho cường độ bộ lọc, thanh dẫn nổi bật, rung haptic chuẩn bị sẵn, nút mắt so sánh ảnh gốc nổi trên khung ảnh, nhãn HUD giá trị trực tiếp và mở rộng diện tích hiển thị ảnh).
 - Chi tiết kỹ thuật các file đã chỉnh sửa:
   - `Sources/Views/Components/MetalImagePreviewView.swift` (mới), `Sources/Views/Components/ZoomableImageCanvas.swift`: Hiển thị trực tiếp `CIImage` lên `MTKView` qua `CIContext(mtlCommandQueue:)` giữ trong suốt nền; bổ sung nút mắt nhấn giữ so sánh ảnh gốc và badge mức phóng đại (`1.x`–`5.0x`).
@@ -17,7 +17,7 @@ Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại
 - Lệnh hoàn tác mẫu:
 
 ```bash
-git revert PENDING_SHA --no-edit
+git revert e2a3e304f881890710760d57277c67e93728b533 --no-edit
 ```
 
 ## [v1.8.0] - Build 13 - 2026-12-13
