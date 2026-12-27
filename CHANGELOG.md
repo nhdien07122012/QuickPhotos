@@ -4,8 +4,8 @@ Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại
 
 ## [v1.10.0] - Build 15 - 2026-12-27
 
-- Commit: `PENDING_SHA`
-- GitHub Actions Run: `#PENDING_RUN` (pending)
+- Commit: `506005fffc483d5cb2c0e0101b6c8871d938018d`
+- GitHub Actions Run: `#52052967006` (success)
 - Mục tiêu thay đổi tóm tắt: Thay màn hình chờ trống bằng **lưới ảnh trực tiếp từ Thư viện iPhone (`PhotoKit`)** — mở ứng dụng thấy ngay các ảnh mới nhất trên máy (lọc nhanh `Gần đây` / `Yêu thích`, nút `Album` mở hộp thoại hệ thống), chạm vào bất kỳ ảnh nào để vào thẳng trình chỉnh sửa, và nhấn nút Thư viện góc trên trái để quay lại lưới ảnh bất kỳ lúc nào.
 - Chi tiết kỹ thuật các file đã chỉnh sửa:
   - `Sources/Services/PhotoLibraryBrowser.swift` (mới): Trình duyệt ảnh `PhotoKit` (`PHAsset`, `PHCachingImageManager`, `PHPhotoLibraryChangeObserver`) sắp xếp mới nhất lên đầu (tối đa 300 ảnh/lượt để nhẹ RAM), hỗ trợ lọc `Gần đây` / `Yêu thích`, nạp ảnh gốc có `DataContinuationGuard` chống resume lặp và tự cập nhật khi thư viện thay đổi.
@@ -16,7 +16,7 @@ Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại
 - Lệnh hoàn tác mẫu:
 
 ```bash
-git revert PENDING_SHA --no-edit
+git revert 506005fffc483d5cb2c0e0101b6c8871d938018d --no-edit
 ```
 
 ## [v1.9.0] - Build 14 - 2026-12-19
