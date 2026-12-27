@@ -2,6 +2,23 @@
 
 Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại đây theo quy tắc bắt buộc trong `AGENTS.md`.
 
+## [v1.10.0] - Build 15 - 2026-12-27
+
+- Commit: `PENDING_SHA`
+- GitHub Actions Run: `#PENDING_RUN` (pending)
+- Mục tiêu thay đổi tóm tắt: Thay màn hình chờ trống bằng **lưới ảnh trực tiếp từ Thư viện iPhone (`PhotoKit`)** — mở ứng dụng thấy ngay các ảnh mới nhất trên máy (lọc nhanh `Gần đây` / `Yêu thích`, nút `Album` mở hộp thoại hệ thống), chạm vào bất kỳ ảnh nào để vào thẳng trình chỉnh sửa, và nhấn nút Thư viện góc trên trái để quay lại lưới ảnh bất kỳ lúc nào.
+- Chi tiết kỹ thuật các file đã chỉnh sửa:
+  - `Sources/Services/PhotoLibraryBrowser.swift` (mới): Trình duyệt ảnh `PhotoKit` (`PHAsset`, `PHCachingImageManager`, `PHPhotoLibraryChangeObserver`) sắp xếp mới nhất lên đầu (tối đa 300 ảnh/lượt để nhẹ RAM), hỗ trợ lọc `Gần đây` / `Yêu thích`, nạp ảnh gốc có `DataContinuationGuard` chống resume lặp và tự cập nhật khi thư viện thay đổi.
+  - `Sources/Views/Components/PhotoLibraryGridView.swift` (mới): Giao diện lưới ảnh 3 cột (4 cột trên màn rộng), hỗ trợ quyền truy cập Đầy đủ / Giới hạn / Từ chối (có nút `Mở Cài đặt` và `Chọn ảnh thủ công`), tự tải lại khi quay về ứng dụng từ Cài đặt, giữ lối tắt `Từ ảnh mẫu` & `Drive` ngay trên tab `Bộ lọc`.
+  - `Sources/ViewModels/EditorViewModel.swift`, `Sources/Views/EditorView.swift`: Thêm `closeCurrentImage()` (bảo toàn preset, clipboard và cấu hình sao lưu Drive); thay `emptyStateView` bằng `PhotoLibraryGridView`, đổi nút góc trên trái khi đang chỉnh thành nút quay về lưới ảnh, thêm lối tắt `Đồng bộ Drive` & `Tạo bộ lọc từ ảnh mẫu` trên thanh công cụ màn hình lưới ảnh và cập nhật dòng thông tin trong bảng Phiên bản.
+  - `Tests/PhotoEditorEngineTests.swift`: Bổ sung `testPhotoLibraryBrowserGridHelpers`.
+  - `Sources/App/AppVersion.swift`, `project.yml`: Nâng phiên bản UI `v1.10` (`1.10.0`) và tăng `BUILD_NUMBER` lên Build 15.
+- Lệnh hoàn tác mẫu:
+
+```bash
+git revert PENDING_SHA --no-edit
+```
+
 ## [v1.9.0] - Build 14 - 2026-12-19
 
 - Commit: `e2a3e304f881890710760d57277c67e93728b533`

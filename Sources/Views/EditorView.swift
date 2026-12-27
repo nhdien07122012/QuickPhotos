@@ -3,6 +3,8 @@ import SwiftUI
 
 struct EditorView: View {
     @State private var viewModel = EditorViewModel()
+    @State private var libraryBrowser = PhotoLibraryBrowser()
+    @State private var loadingAssetID: String?
     @State private var selectedItem: PhotosPickerItem?
     @State private var showVersionSheet = false
     @State private var showExportOptions = false
@@ -24,7 +26,21 @@ struct EditorView: View {
                             if viewModel.hasImage {
                                 editorContent(for: tab)
                             } else {
-                                emptyStateView(for: tab)
+                                PhotoLibraryGridView(
+                                    browser: libraryBrowser,
+                                    activeTab: tab,
+                                    pickerSelection: $selectedItem,
+                                    loadingAssetID: loadingAssetID,
+                                    onSelectAsset: { assetID in
+                                        selectLibraryAsset(assetID)
+                                    },
+                                    onOpenReferenceAnalyzer: {
+                                        showReferenceStyleSheet = true
+                                    },
+                                    onOpenBackupSync: {
+                                        showPresetBackupSheet = true
+                                    }
+                                )
                             }
                         }
                         .background(AppTheme.screenBackground.ignoresSafeArea())
@@ -52,6 +68,7 @@ struct EditorView: View {
                 if let data = try? await newItem.loadTransferable(type: Data.self) {
                     viewModel.loadImage(from: data)
                 }
+                selectedItem = nil
             }
         }
         .sheet(isPresented: $showVersionSheet) {
@@ -115,10 +132,12 @@ struct EditorView: View {
     private var editorToolbarContent: some ToolbarContent {
         if viewModel.hasImage {
             ToolbarItemGroup(placement: .topBarLeading) {
-                PhotosPicker(selection: $selectedItem, matching: .images) {
+                Button {
+                    viewModel.closeCurrentImage()
+                } label: {
                     Image(systemName: "photo.on.rectangle")
                 }
-                .accessibilityLabel("Chọn ảnh")
+                .accessibilityLabel("Thư viện ảnh")
 
                 Button {
                     viewModel.undo()
@@ -231,13 +250,20 @@ struct EditorView: View {
                 .disabled(viewModel.isExporting)
             }
         } else {
-            ToolbarItem(placement: .topBarLeading) {
+            ToolbarItemGroup(placement: .topBarLeading) {
                 Button {
                     showPresetBackupSheet = true
                 } label: {
                     Image(systemName: "icloud.and.arrow.up")
                 }
                 .accessibilityLabel("Sao lưu & Đồng bộ Drive")
+
+                Button {
+                    showReferenceStyleSheet = true
+                } label: {
+                    Image(systemName: "wand.and.rays")
+                }
+                .accessibilityLabel("Tạo bộ lọc từ ảnh mẫu")
             }
 
             ToolbarItem(placement: .topBarTrailing) {
@@ -559,6 +585,17 @@ struct EditorView: View {
         }
     }
 
+    private func selectLibraryAsset(_ assetID: String) {
+        guard loadingAssetID == nil else { return }
+        loadingAssetID = assetID
+        Task {
+            if let data = await libraryBrowser.loadFullImageData(for: assetID) {
+                viewModel.loadImage(from: data)
+            }
+            loadingAssetID = nil
+        }
+    }
+
     private func emptyStateView(for tab: EditorTab) -> some View {
         VStack(spacing: 20) {
             Spacer()
@@ -752,6 +789,7 @@ struct EditorView: View {
                     LabeledContent("Tăng chất lượng AI", value: "Real-ESRGAN, GFPGAN & Gemini AI")
                     LabeledContent("Xử lý hàng loạt", value: "Sao chép & áp dụng bộ lọc nhiều ảnh")
                     LabeledContent("Phân tích & Sao lưu", value: "Tạo bộ lọc từ ảnh mẫu & Đồng bộ iCloud Drive")
+                    LabeledContent("Thư viện ảnh", value: "Lưới ảnh trực tiếp (PhotoKit)")
                     LabeledContent("Hỗ trợ định dạng", value: "HEIC, JPEG, PNG")
                 }
             }

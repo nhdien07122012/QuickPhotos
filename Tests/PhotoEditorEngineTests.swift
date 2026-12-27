@@ -843,6 +843,15 @@ final class PhotoEditorEngineTests: XCTestCase {
         XCTAssertEqual(square.origin.y, 0, accuracy: 0.01)
     }
 
+    func testPhotoLibraryBrowserGridHelpers() {
+        XCTAssertEqual(PhotoLibraryBrowser.gridColumnsCount(for: 390), 3)
+        XCTAssertEqual(PhotoLibraryBrowser.gridColumnsCount(for: 430), 3)
+        XCTAssertEqual(PhotoLibraryBrowser.gridColumnsCount(for: 768), 4)
+        XCTAssertEqual(PhotoLibraryBrowser.filterSummaryText(count: 42, filter: .recent), "42 ảnh gần đây")
+        XCTAssertEqual(PhotoLibraryBrowser.filterSummaryText(count: 5, filter: .favorites), "5 ảnh yêu thích")
+        XCTAssertEqual(PhotoLibraryFilter.allCases.count, 2)
+    }
+
     private func makeCenteredMask(width: Int, height: Int, boxSize: Int) -> CIImage {
         let rect = CGRect(x: 0, y: 0, width: width, height: height)
         let black = CIImage(color: .black).cropped(to: rect)

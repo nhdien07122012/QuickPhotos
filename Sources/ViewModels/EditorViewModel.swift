@@ -344,6 +344,45 @@ final class EditorViewModel {
         }
     }
 
+    func closeCurrentImage() {
+        renderTask?.cancel()
+        histogramTask?.cancel()
+        upscaleTask?.cancel()
+        thumbnailTask?.cancel()
+
+        baseOriginalCIImage = nil
+        aiUpscaledCIImage = nil
+        aiUpscaledSize = nil
+        aiResultSummary = ""
+        proxyCIImage = nil
+        interactiveProxyCIImage = nil
+        baseComparisonProxyCIImage = nil
+        liveDisplayCIImage = nil
+        proxySubjectMask = nil
+        originalMetadata = nil
+        originalImageSize = nil
+        originalPreviewUIImage = nil
+        renderedPreviewUIImage = nil
+        histogramData = nil
+        parameters = .identity
+        activePresetID = nil
+        activePresetBaseParameters = nil
+        presetIntensity = 1.0
+        presetThumbnails.removeAll()
+        undoStack.removeAll()
+        redoStack.removeAll()
+        pendingUndoSnapshot = nil
+        isComparingOriginal = false
+        isInteractivelyEditing = false
+        activeHUDLabel = nil
+        isLoadingPhoto = false
+        isGeneratingMask = false
+        maskErrorMessage = nil
+        isRunningAIUpscale = false
+        aiUpscaleProgress = 0.0
+        aiUpscaleStatusText = ""
+    }
+
     func beginSliderEditing() {
         isInteractivelyEditing = true
         if pendingUndoSnapshot == nil {
