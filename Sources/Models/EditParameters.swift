@@ -534,6 +534,56 @@ struct BackgroundEditParameters: Codable, Equatable, Hashable, Sendable {
     }
 }
 
+struct SkinRetouchParameters: Codable, Equatable, Hashable, Sendable {
+    var smoothness: Double = 0.0
+    var whitening: Double = 0.0
+    var rosy: Double = 0.0
+    var protectEyesAndLips: Bool = true
+
+    static let identity = SkinRetouchParameters()
+
+    init(
+        smoothness: Double = 0.0,
+        whitening: Double = 0.0,
+        rosy: Double = 0.0,
+        protectEyesAndLips: Bool = true
+    ) {
+        self.smoothness = min(max(smoothness, 0.0), 1.0)
+        self.whitening = min(max(whitening, 0.0), 1.0)
+        self.rosy = min(max(rosy, 0.0), 1.0)
+        self.protectEyesAndLips = protectEyesAndLips
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let rawSmoothness = try c.decodeIfPresent(Double.self, forKey: .smoothness) ?? 0.0
+        let rawWhitening = try c.decodeIfPresent(Double.self, forKey: .whitening) ?? 0.0
+        let rawRosy = try c.decodeIfPresent(Double.self, forKey: .rosy) ?? 0.0
+        self.smoothness = min(max(rawSmoothness, 0.0), 1.0)
+        self.whitening = min(max(rawWhitening, 0.0), 1.0)
+        self.rosy = min(max(rawRosy, 0.0), 1.0)
+        self.protectEyesAndLips = try c.decodeIfPresent(Bool.self, forKey: .protectEyesAndLips) ?? true
+    }
+
+    var isActive: Bool {
+        smoothness > 0.0001 || whitening > 0.0001 || rosy > 0.0001
+    }
+
+    var isIdentity: Bool {
+        !isActive
+    }
+
+    func interpolated(amount: Double) -> SkinRetouchParameters {
+        let t = min(max(amount, 0.0), 1.0)
+        return SkinRetouchParameters(
+            smoothness: smoothness * t,
+            whitening: whitening * t,
+            rosy: rosy * t,
+            protectEyesAndLips: protectEyesAndLips
+        )
+    }
+}
+
 struct EditParameters: Codable, Equatable, Sendable {
     var exposure: Double = 0.0
     var brilliance: Double = 0.0
@@ -566,6 +616,7 @@ struct EditParameters: Codable, Equatable, Sendable {
     var colorGrading: ColorGradingParameters = .identity
     var crop: CropTransform = .identity
     var background: BackgroundEditParameters = .identity
+    var skin: SkinRetouchParameters = .identity
 
     static let identity = EditParameters()
 
@@ -596,7 +647,8 @@ struct EditParameters: Codable, Equatable, Sendable {
         hslMix: HSLColorMix = .identity,
         colorGrading: ColorGradingParameters = .identity,
         crop: CropTransform = .identity,
-        background: BackgroundEditParameters = .identity
+        background: BackgroundEditParameters = .identity,
+        skin: SkinRetouchParameters = .identity
     ) {
         self.exposure = exposure
         self.brilliance = brilliance
@@ -625,6 +677,7 @@ struct EditParameters: Codable, Equatable, Sendable {
         self.colorGrading = colorGrading
         self.crop = crop
         self.background = background
+        self.skin = skin
     }
 
     init(from decoder: Decoder) throws {
@@ -656,6 +709,7 @@ struct EditParameters: Codable, Equatable, Sendable {
         colorGrading = try c.decodeIfPresent(ColorGradingParameters.self, forKey: .colorGrading) ?? .identity
         crop = try c.decodeIfPresent(CropTransform.self, forKey: .crop) ?? .identity
         background = try c.decodeIfPresent(BackgroundEditParameters.self, forKey: .background) ?? .identity
+        skin = try c.decodeIfPresent(SkinRetouchParameters.self, forKey: .skin) ?? .identity
     }
 
     var isIdentity: Bool {
@@ -749,7 +803,8 @@ struct EditParameters: Codable, Equatable, Sendable {
             hslMix: hslMix.interpolated(amount: t),
             colorGrading: colorGrading.interpolated(amount: t),
             crop: crop,
-            background: background
+            background: background,
+            skin: skin.interpolated(amount: t)
         )
     }
 }
@@ -797,6 +852,9 @@ extension EditParameters {
             || abs(definition) > 0.0001 || abs(noiseReduction) > 0.0001
         if hasEffects {
             tags.append("Hiệu ứng")
+        }
+        if skin.isActive {
+            tags.append("Làm đẹp da")
         }
 
         if background.isActive {

@@ -27,8 +27,12 @@ final class BatchEditProcessor: @unchecked Sendable {
             }
             let metadata = MetadataPreserver.extractMetadata(from: data)
             var mask: CIImage?
-            if parameters.background.isActive {
+            if parameters.background.isActive || parameters.skin.isActive {
                 mask = try? SubjectMaskGenerator.generateMask(for: sourceCI)
+            }
+            var skinProtectionMask: CIImage?
+            if parameters.skin.isActive && parameters.skin.protectEyesAndLips {
+                skinProtectionMask = SkinRetouchMaskBuilder.generateFeatureProtectionMask(for: sourceCI)
             }
             return engine.exportImageData(
                 from: sourceCI,
@@ -36,7 +40,8 @@ final class BatchEditProcessor: @unchecked Sendable {
                 originalMetadata: metadata,
                 format: format,
                 quality: quality,
-                subjectMask: mask
+                subjectMask: mask,
+                skinProtectionMask: skinProtectionMask
             )
         }
     }
@@ -53,10 +58,19 @@ final class BatchEditProcessor: @unchecked Sendable {
             }
             let proxy = engine.makeProxyImage(from: sourceCI, maxDimension: maxDimension)
             var mask: CIImage?
-            if parameters.background.isActive {
+            if parameters.background.isActive || parameters.skin.isActive {
                 mask = try? SubjectMaskGenerator.generateMask(for: proxy)
             }
-            return engine.renderUIImage(from: proxy, parameters: parameters, subjectMask: mask)
+            var skinProtectionMask: CIImage?
+            if parameters.skin.isActive && parameters.skin.protectEyesAndLips {
+                skinProtectionMask = SkinRetouchMaskBuilder.generateFeatureProtectionMask(for: proxy)
+            }
+            return engine.renderUIImage(
+                from: proxy,
+                parameters: parameters,
+                subjectMask: mask,
+                skinProtectionMask: skinProtectionMask
+            )
         }
     }
 

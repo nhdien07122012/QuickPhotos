@@ -71,6 +71,16 @@ struct EditorView: View {
                 selectedItem = nil
             }
         }
+        .onChange(of: viewModel.selectedAdvancedSubTab) { _, newSubTab in
+            if viewModel.hasImage && viewModel.selectedTab == .advanced && newSubTab == .beauty {
+                viewModel.prepareSkinMasksIfNeeded()
+            }
+        }
+        .onChange(of: viewModel.selectedTab) { _, newTab in
+            if viewModel.hasImage && newTab == .advanced && viewModel.selectedAdvancedSubTab == .beauty {
+                viewModel.prepareSkinMasksIfNeeded()
+            }
+        }
         .sheet(isPresented: $showVersionSheet) {
             versionInfoSheet
         }
@@ -457,12 +467,35 @@ struct EditorView: View {
 
         case .advanced:
             VStack(spacing: 12) {
-                Picker("Nhóm nâng cao", selection: $viewModel.selectedAdvancedSubTab) {
-                    ForEach(AdvancedSubTab.allCases) { sub in
-                        Text(sub.title).tag(sub)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LiquidGlassGroup(spacing: 8) {
+                        HStack(spacing: 8) {
+                            ForEach(AdvancedSubTab.allCases) { sub in
+                                let isSelected = viewModel.selectedAdvancedSubTab == sub
+                                Button {
+                                    viewModel.selectedAdvancedSubTab = sub
+                                } label: {
+                                    HStack(spacing: 5) {
+                                        Image(systemName: sub.symbolName)
+                                            .font(.caption.weight(.semibold))
+                                        Text(sub.title)
+                                            .font(.caption.weight(isSelected ? .semibold : .medium))
+                                            .lineLimit(1)
+                                    }
+                                    .foregroundStyle(isSelected ? Color.white : Color.primary)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 8)
+                                }
+                                .liquidGlassSurface(
+                                    cornerRadius: 12,
+                                    tint: isSelected ? Color.accentColor : nil,
+                                    interactive: true
+                                )
+                            }
+                        }
                     }
+                    .padding(.vertical, 1)
                 }
-                .pickerStyle(.segmented)
 
                 switch viewModel.selectedAdvancedSubTab {
                 case .tone:
@@ -497,6 +530,29 @@ struct EditorView: View {
 
                 case .effects:
                     sliderList(for: AdjustmentControl.advancedEffectControls)
+
+                case .beauty:
+                    SkinRetouchPanelView(
+                        skin: viewModel.parameters.skin,
+                        isPreparingMasks: viewModel.isPreparingSkinMasks,
+                        detectedFaceCount: viewModel.detectedFaceCountForBeauty,
+                        onEditingChanged: { editing in
+                            if editing {
+                                viewModel.beginSliderEditing()
+                            } else {
+                                viewModel.endSliderEditing()
+                            }
+                        },
+                        onUpdate: { updater, title, val in
+                            viewModel.updateSkinRetouch(updater, hudTitle: title, hudValue: val)
+                        },
+                        onToggleProtectEyesAndLips: { enabled in
+                            viewModel.toggleSkinProtectEyesAndLips(enabled)
+                        },
+                        onReset: {
+                            viewModel.resetSkinRetouch()
+                        }
+                    )
 
                 case .enhance:
                     EnhancePanelView(viewModel: viewModel)
@@ -704,7 +760,7 @@ struct EditorView: View {
         case .filters:
             return "Áp dụng nhanh các bộ lọc màu có sẵn hoặc lưu lại công thức chỉnh ảnh riêng của bạn."
         case .advanced:
-            return "Can thiệp sâu vào đường cong sắc độ, trộn màu HSL, hiệu ứng phim và tăng chất lượng Siêu nét."
+            return "Can thiệp sâu vào đường cong sắc độ, trộn màu HSL, hiệu ứng phim, làm đẹp da và tăng chất lượng Siêu nét."
         case .background:
             return "Tự động tách chủ thể để làm mờ hậu cảnh, xóa nền trong suốt xuất PNG hoặc thay phông màu mới."
         case .crop:
@@ -786,6 +842,7 @@ struct EditorView: View {
                     LabeledContent("Bộ biểu tượng", value: "Sáng / Tối / Clear-Tinted")
                     LabeledContent("Bộ máy ảnh", value: "Metal Live Preview + Core Image + 3D LUT")
                     LabeledContent("Tách chủ thể", value: "Apple Vision (Ngoại tuyến)")
+                    LabeledContent("Làm đẹp da", value: "Mịn da, trắng sáng & bảo vệ mắt/môi")
                     LabeledContent("Tăng chất lượng AI", value: "Real-ESRGAN, GFPGAN & Gemini AI")
                     LabeledContent("Xử lý hàng loạt", value: "Sao chép & áp dụng bộ lọc nhiều ảnh")
                     LabeledContent("Phân tích & Sao lưu", value: "Tạo bộ lọc từ ảnh mẫu & Đồng bộ iCloud Drive")

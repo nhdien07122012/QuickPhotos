@@ -2,6 +2,26 @@
 
 Tất cả các thay đổi của dự án QuickPhotos được ghi nhận tại đây theo quy tắc bắt buộc trong `AGENTS.md`.
 
+## [v1.11.0] - Build 16 - 2026-12-29
+
+- Commit: `PENDING`
+- GitHub Actions Run: `PENDING`
+- Mục tiêu thay đổi tóm tắt: Bổ sung tính năng **Làm đẹp da chủ thể** (`Làm đẹp`, tab con thứ 5 trong tab `Nâng cao`) chạy **100% ngoại tuyến** trên iPhone (0 MB tăng dung lượng `.ipa`, xem trước Metal GPU thời gian thực), gồm 3 thông số **`Mịn da`**, **`Trắng sáng da`**, **`Sắc da hồng hào`** và tùy chọn **`Bảo vệ mắt & môi`** (giữ nguyên mắt, chân mày, môi sắc nét), kết hợp mặt nạ tách chủ thể Apple Vision và mặt nạ tông da YCbCr để không làm ảnh hưởng phông nền, tóc hay trang phục.
+- Chi tiết kỹ thuật các file đã chỉnh sửa:
+  - `Sources/Models/EditParameters.swift`: Thêm `SkinRetouchParameters` (`smoothness`, `whitening`, `rosy`, `protectEyesAndLips`, `isActive`, `isIdentity`, `interpolated(amount:)`) và tích hợp trường `skin` tương thích ngược (`decodeIfPresent`) vào `EditParameters` + nhãn tóm tắt `"Làm đẹp da"` trong `activeSummaryTags`.
+  - `Sources/Engine/SkinRetouchMaskBuilder.swift` (mới): Tạo 3D LUT `32x32x32` phân loại xác suất tông da YCbCr+HSV mượt (`CIFilter.colorCubeWithColorSpace`) và bộ tạo mặt nạ bảo vệ mắt, chân mày, môi bằng Apple Vision `VNDetectFaceLandmarksRequest` (`buildExclusionMask`).
+  - `Sources/Engine/PhotoEditorEngine.swift`: Tách helper `alignMask` dùng chung cho nền ảnh & làm đẹp da; bổ sung `applySkinRetouch(...)` (mịn da tự nhiên có chế độ `fastDraft` 120Hz khi kéo, nâng sáng đều bằng `CIGammaAdjust` + khử ám vàng nhẹ, ánh hồng tự nhiên, trộn qua `CIBlendWithMask`) và tham số tùy chọn `skinProtectionMask` cho `apply`, `renderCGImage`, `renderUIImage`, `exportImageData`.
+  - `Sources/Engine/BatchEditProcessor.swift`: Hỗ trợ sinh mặt nạ chủ thể và mặt nạ bảo vệ mắt/môi khi áp dụng hàng loạt bộ lọc có `skin.isActive`.
+  - `Sources/Views/Components/SkinRetouchPanelView.swift` (mới): Giao diện Liquid Glass chuẩn SF Symbols (100% Tiếng Việt, không emoji) gồm 3 thanh trượt chạm đúp đặt lại, công tắc `Bảo vệ mắt & môi`, trạng thái nhận diện khuôn mặt và nút `Đặt lại`.
+  - `Sources/ViewModels/EditorViewModel.swift`, `Sources/Views/EditorView.swift`: Thêm `AdvancedSubTab.beauty` (`"Làm đẹp"`), tải trước mặt nạ nền khi mở tab `Làm đẹp`, nâng cấp thanh chuyển 5 tab con trong `Nâng cao` sang dạng pill Liquid Glass cuộn ngang để không cắt chữ trên màn hình nhỏ, đồng bộ Undo/Redo, Auto Enhance, Preset, Copy/Paste, AI Upscale, Export và bảng thông tin Phiên bản.
+  - `Tests/PhotoEditorEngineTests.swift`: Cập nhật `testAIUpscaleTargetSizeAndSubTabs` (5 tab con) và bổ sung `testSkinRetouchCodableMaskingAndRendering`.
+  - `Sources/App/AppVersion.swift`, `project.yml`: Nâng phiên bản UI `v1.11` (`1.11.0`) và tăng `BUILD_NUMBER` lên Build 16.
+- Lệnh hoàn tác mẫu:
+
+```bash
+git revert PENDING --no-edit
+```
+
 ## [v1.10.0] - Build 15 - 2026-12-27
 
 - Commit: `506005fffc483d5cb2c0e0101b6c8871d938018d`

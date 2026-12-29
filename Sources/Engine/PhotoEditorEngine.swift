@@ -64,6 +64,7 @@ final class PhotoEditorEngine: @unchecked Sendable {
         _ parameters: EditParameters,
         to inputImage: CIImage,
         subjectMask: CIImage? = nil,
+        skinProtectionMask: CIImage? = nil,
         fastDraft: Bool = false
     ) -> CIImage {
         var current = applyCropTransform(parameters.crop, to: inputImage)
@@ -214,6 +215,17 @@ final class PhotoEditorEngine: @unchecked Sendable {
             }
         }
 
+        if parameters.skin.isActive {
+            current = applySkinRetouch(
+                parameters.skin,
+                to: current.cropped(to: targetExtent),
+                rawSubjectMask: subjectMask,
+                rawProtectionMask: skinProtectionMask,
+                crop: parameters.crop,
+                fastDraft: fastDraft
+            )
+        }
+
         if abs(parameters.clarity) > 0.0001 {
             let unsharp = CIFilter.unsharpMask()
             unsharp.inputImage = current
@@ -292,15 +304,7 @@ final class PhotoEditorEngine: @unchecked Sendable {
             return editedImage
         }
 
-        var mask = applyCropTransform(crop, to: rawMask)
-        if !mask.extent.isEmpty && mask.extent.size != targetExtent.size {
-            let sx = targetExtent.width / mask.extent.width
-            let sy = targetExtent.height / mask.extent.height
-            mask = mask.transformed(
-                by: CGAffineTransform(scaleX: sx, y: sy)
-            )
-        }
-        mask = normalizeOrigin(of: mask).cropped(to: targetExtent)
+        var mask = alignMask(rawMask, crop: crop, to: targetExtent)
 
         let longestSide = max(targetExtent.width, targetExtent.height)
         let resolutionScale = max(longestSide / 1400.0, 0.25)
@@ -359,6 +363,159 @@ final class PhotoEditorEngine: @unchecked Sendable {
         blend.backgroundImage = backgroundImage
         blend.maskImage = mask
         return blend.outputImage?.cropped(to: targetExtent) ?? editedImage
+    }
+
+    private func alignMask(_ rawMask: CIImage, crop: CropTransform, to targetExtent: CGRect) -> CIImage {
+        var mask = applyCropTransform(crop, to: rawMask)
+        if !mask.extent.isEmpty && mask.extent.size != targetExtent.size {
+            let sx = targetExtent.width / mask.extent.width
+            let sy = targetExtent.height / mask.extent.height
+            mask = mask.transformed(
+                by: CGAffineTransform(scaleX: sx, y: sy)
+            )
+        }
+        return normalizeOrigin(of: mask).cropped(to: targetExtent)
+    }
+
+    private func applySkinRetouch(
+        _ skin: SkinRetouchParameters,
+        to image: CIImage,
+        rawSubjectMask: CIImage?,
+        rawProtectionMask: CIImage?,
+        crop: CropTransform,
+        fastDraft: Bool
+    ) -> CIImage {
+        let targetExtent = image.extent
+        guard skin.isActive, !targetExtent.isEmpty else {
+            return image
+        }
+
+        let longestSide = max(targetExtent.width, targetExtent.height)
+        let resScale = max(longestSide / 1400.0, 0.25)
+
+        var skinMask = SkinRetouchMaskBuilder.skinColorMask(for: image, colorSpace: srgbColorSpace)
+
+        let maskBlur = CIFilter.gaussianBlur()
+        maskBlur.inputImage = skinMask.clampedToExtent()
+        maskBlur.radius = Float(2.2 * resScale)
+        if let softened = maskBlur.outputImage {
+            skinMask = softened.cropped(to: targetExtent)
+        }
+
+        if let rawSubjectMask {
+            let alignedSubject = alignMask(rawSubjectMask, crop: crop, to: targetExtent)
+            let multiply = CIFilter.multiplyCompositing()
+            multiply.inputImage = alignedSubject
+            multiply.backgroundImage = skinMask
+            if let combined = multiply.outputImage {
+                skinMask = combined.cropped(to: targetExtent)
+            }
+        }
+
+        if skin.protectEyesAndLips, let rawProtectionMask {
+            let alignedProtection = alignMask(rawProtectionMask, crop: crop, to: targetExtent)
+            let multiply = CIFilter.multiplyCompositing()
+            multiply.inputImage = alignedProtection
+            multiply.backgroundImage = skinMask
+            if let combined = multiply.outputImage {
+                skinMask = combined.cropped(to: targetExtent)
+            }
+        }
+
+        skinMask = skinMask.cropped(to: targetExtent)
+
+        var retouched = image
+
+        if skin.smoothness > 0.0001 {
+            let s = min(max(skin.smoothness, 0.0), 1.0)
+            var smoothed = retouched
+
+            if !fastDraft {
+                let nr = CIFilter.noiseReduction()
+                nr.inputImage = smoothed
+                nr.noiseLevel = Float(0.015 + s * 0.035)
+                nr.sharpness = 0.25
+                if let output = nr.outputImage {
+                    smoothed = output
+                }
+            }
+
+            let blur = CIFilter.gaussianBlur()
+            blur.inputImage = smoothed.clampedToExtent()
+            blur.radius = fastDraft
+                ? Float((3.0 + s * 7.5) * resScale)
+                : Float((3.0 + s * 8.5) * resScale)
+            if let blurred = blur.outputImage {
+                smoothed = blurred.cropped(to: targetExtent)
+            }
+
+            let alphaScale = CIFilter.colorMatrix()
+            alphaScale.inputImage = smoothed
+            alphaScale.aVector = CIVector(x: 0, y: 0, z: 0, w: CGFloat(s * 0.72))
+            if let blendedSource = alphaScale.outputImage {
+                let over = CIFilter.sourceOverCompositing()
+                over.inputImage = blendedSource
+                over.backgroundImage = retouched
+                if let combined = over.outputImage {
+                    retouched = combined.cropped(to: targetExtent)
+                }
+            }
+
+            if !fastDraft {
+                let textureRestore = CIFilter.unsharpMask()
+                textureRestore.inputImage = retouched
+                textureRestore.radius = Float(1.5 * resScale)
+                textureRestore.intensity = Float(s * 0.10)
+                if let output = textureRestore.outputImage {
+                    retouched = output.cropped(to: targetExtent)
+                }
+            }
+        }
+
+        if skin.whitening > 0.0001 {
+            let w = min(max(skin.whitening, 0.0), 1.0)
+
+            let gamma = CIFilter.gammaAdjust()
+            gamma.inputImage = retouched
+            gamma.power = Float(1.0 - w * 0.26)
+            if let output = gamma.outputImage {
+                retouched = output
+            }
+
+            let controls = CIFilter.colorControls()
+            controls.inputImage = retouched
+            controls.saturation = Float(1.0 - w * 0.16)
+            controls.brightness = Float(w * 0.035)
+            controls.contrast = Float(1.0 - w * 0.04)
+            if let output = controls.outputImage {
+                retouched = output
+            }
+
+            let coolShift = CIFilter.colorMatrix()
+            coolShift.inputImage = retouched
+            coolShift.bVector = CIVector(x: 0, y: 0, z: CGFloat(1.0 + w * 0.045), w: 0)
+            if let output = coolShift.outputImage {
+                retouched = output
+            }
+        }
+
+        if skin.rosy > 0.0001 {
+            let r = min(max(skin.rosy, 0.0), 1.0)
+            let rosyMatrix = CIFilter.colorMatrix()
+            rosyMatrix.inputImage = retouched
+            rosyMatrix.rVector = CIVector(x: CGFloat(1.0 + r * 0.055), y: 0, z: 0, w: 0)
+            rosyMatrix.gVector = CIVector(x: 0, y: CGFloat(1.0 - r * 0.015), z: 0, w: 0)
+            rosyMatrix.bVector = CIVector(x: 0, y: 0, z: CGFloat(1.0 + r * 0.018), w: 0)
+            if let output = rosyMatrix.outputImage {
+                retouched = output
+            }
+        }
+
+        let blend = CIFilter.blendWithMask()
+        blend.inputImage = retouched.cropped(to: targetExtent)
+        blend.backgroundImage = image
+        blend.maskImage = skinMask
+        return blend.outputImage?.cropped(to: targetExtent) ?? image
     }
 
     func applyCropTransform(_ crop: CropTransform, to inputImage: CIImage) -> CIImage {
@@ -436,13 +593,33 @@ final class PhotoEditorEngine: @unchecked Sendable {
         return context.createCGImage(processedCIImage, from: extent, format: .RGBA8, colorSpace: srgbColorSpace)
     }
 
-    func renderCGImage(from ciImage: CIImage, parameters: EditParameters, subjectMask: CIImage? = nil) -> CGImage? {
-        let processed = apply(parameters, to: ciImage, subjectMask: subjectMask)
+    func renderCGImage(
+        from ciImage: CIImage,
+        parameters: EditParameters,
+        subjectMask: CIImage? = nil,
+        skinProtectionMask: CIImage? = nil
+    ) -> CGImage? {
+        let processed = apply(
+            parameters,
+            to: ciImage,
+            subjectMask: subjectMask,
+            skinProtectionMask: skinProtectionMask
+        )
         return renderCGImage(from: processed)
     }
 
-    func renderUIImage(from ciImage: CIImage, parameters: EditParameters, subjectMask: CIImage? = nil) -> UIImage? {
-        guard let cgImage = renderCGImage(from: ciImage, parameters: parameters, subjectMask: subjectMask) else {
+    func renderUIImage(
+        from ciImage: CIImage,
+        parameters: EditParameters,
+        subjectMask: CIImage? = nil,
+        skinProtectionMask: CIImage? = nil
+    ) -> UIImage? {
+        guard let cgImage = renderCGImage(
+            from: ciImage,
+            parameters: parameters,
+            subjectMask: subjectMask,
+            skinProtectionMask: skinProtectionMask
+        ) else {
             return nil
         }
         return UIImage(cgImage: cgImage)
@@ -506,10 +683,16 @@ final class PhotoEditorEngine: @unchecked Sendable {
         originalMetadata: [CFString: Any]?,
         format: ExportFormat = .heic,
         quality: Double = 0.92,
-        subjectMask: CIImage? = nil
+        subjectMask: CIImage? = nil,
+        skinProtectionMask: CIImage? = nil
     ) -> (data: Data, actualFormat: ExportFormat)? {
         autoreleasepool {
-            guard let cgImage = renderCGImage(from: ciImage, parameters: parameters, subjectMask: subjectMask) else {
+            guard let cgImage = renderCGImage(
+                from: ciImage,
+                parameters: parameters,
+                subjectMask: subjectMask,
+                skinProtectionMask: skinProtectionMask
+            ) else {
                 return nil
             }
             return MetadataPreserver.encodeImage(

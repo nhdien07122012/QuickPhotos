@@ -30,6 +30,7 @@ enum AdvancedSubTab: String, CaseIterable, Identifiable, Sendable {
     case tone
     case color
     case effects
+    case beauty
     case enhance
 
     var id: String { rawValue }
@@ -39,7 +40,18 @@ enum AdvancedSubTab: String, CaseIterable, Identifiable, Sendable {
         case .tone: return "Sắc độ"
         case .color: return "Màu sắc"
         case .effects: return "Hiệu ứng"
+        case .beauty: return "Làm đẹp"
         case .enhance: return "Siêu nét"
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .tone: return "slider.horizontal.3"
+        case .color: return "paintpalette"
+        case .effects: return "sparkles"
+        case .beauty: return "face.smiling"
+        case .enhance: return "wand.and.stars"
         }
     }
 }
@@ -97,6 +109,8 @@ final class EditorViewModel {
     var isLoadingPhoto = false
     var isGeneratingMask = false
     var maskErrorMessage: String?
+    var isPreparingSkinMasks = false
+    var detectedFaceCountForBeauty = 0
     var selectedUpscaleFactor: AIUpscaleFactor = .x2
     var isRunningAIUpscale = false
     var aiUpscaleProgress: Double = 0.0
@@ -187,6 +201,7 @@ final class EditorViewModel {
     private var interactiveProxyCIImage: CIImage?
     private var baseComparisonProxyCIImage: CIImage?
     private var proxySubjectMask: CIImage?
+    private var proxySkinProtectionMask: CIImage?
     private var originalMetadata: [CFString: Any]?
 
     var liveDisplayCIImage: CIImage?
@@ -203,6 +218,7 @@ final class EditorViewModel {
     private var upscaleTask: Task<Void, Never>?
     private var geminiModelsTask: Task<Void, Never>?
     private var gfpganDownloadTask: Task<Void, Never>?
+    private var skinMaskTask: Task<Void, Never>?
     private var thumbnailTask: Task<Void, Never>?
     private var bannerTask: Task<Void, Never>?
 
@@ -289,6 +305,7 @@ final class EditorViewModel {
         isLoadingPhoto = true
         renderTask?.cancel()
         upscaleTask?.cancel()
+        skinMaskTask?.cancel()
         thumbnailTask?.cancel()
 
         let engine = self.engine
@@ -324,6 +341,9 @@ final class EditorViewModel {
                 self.isInteractivelyEditing = false
                 self.activeHUDLabel = nil
                 self.proxySubjectMask = nil
+                self.proxySkinProtectionMask = nil
+                self.isPreparingSkinMasks = false
+                self.detectedFaceCountForBeauty = 0
                 self.maskErrorMessage = nil
                 self.isGeneratingMask = false
                 self.originalMetadata = metadata
@@ -348,6 +368,7 @@ final class EditorViewModel {
         renderTask?.cancel()
         histogramTask?.cancel()
         upscaleTask?.cancel()
+        skinMaskTask?.cancel()
         thumbnailTask?.cancel()
 
         baseOriginalCIImage = nil
@@ -359,6 +380,9 @@ final class EditorViewModel {
         baseComparisonProxyCIImage = nil
         liveDisplayCIImage = nil
         proxySubjectMask = nil
+        proxySkinProtectionMask = nil
+        isPreparingSkinMasks = false
+        detectedFaceCountForBeauty = 0
         originalMetadata = nil
         originalImageSize = nil
         originalPreviewUIImage = nil
@@ -435,6 +459,7 @@ final class EditorViewModel {
         var suggested = engine.autoEnhanceParameters(for: proxyCIImage)
         suggested.crop = parameters.crop
         suggested.background = parameters.background
+        suggested.skin = parameters.skin
         parameters = suggested
         activePresetID = nil
         schedulePreviewRender()
@@ -488,6 +513,8 @@ final class EditorViewModel {
                     self.interactiveProxyCIImage = fastProxy
                     self.baseComparisonProxyCIImage = baseComparisonProxy
                     self.proxySubjectMask = nil
+                    self.proxySkinProtectionMask = nil
+                    self.detectedFaceCountForBeauty = 0
                     self.originalPreviewUIImage = croppedBasePreview
                     self.isRunningAIUpscale = false
                     self.aiUpscaleProgress = 1.0
@@ -495,6 +522,9 @@ final class EditorViewModel {
                     self.schedulePreviewRender()
                     if self.parameters.background.isActive {
                         self.generateProxySubjectMask()
+                    }
+                    if self.parameters.skin.isActive {
+                        self.prepareSkinMasksIfNeeded()
                     }
                     let w = Int(newSize.width.rounded())
                     let h = Int(newSize.height.rounded())
@@ -536,9 +566,14 @@ final class EditorViewModel {
         interactiveProxyCIImage = engine.rasterizeProxyImage(from: rasterized, maxDimension: 768)
         baseComparisonProxyCIImage = rasterized
         proxySubjectMask = nil
+        proxySkinProtectionMask = nil
+        detectedFaceCountForBeauty = 0
         schedulePreviewRender()
         if parameters.background.isActive {
             generateProxySubjectMask()
+        }
+        if parameters.skin.isActive {
+            prepareSkinMasksIfNeeded()
         }
         showBanner("Đã hoàn nguyên về độ phân giải gốc.", style: .info)
     }
@@ -886,6 +921,8 @@ final class EditorViewModel {
         interactiveProxyCIImage = previews.fastProxy
         baseComparisonProxyCIImage = previews.baseProxy
         proxySubjectMask = nil
+        proxySkinProtectionMask = nil
+        detectedFaceCountForBeauty = 0
         originalPreviewUIImage = previews.basePreview
         isRunningAIUpscale = false
         aiUpscaleProgress = 1.0
@@ -893,6 +930,9 @@ final class EditorViewModel {
         schedulePreviewRender()
         if parameters.background.isActive {
             generateProxySubjectMask()
+        }
+        if parameters.skin.isActive {
+            prepareSkinMasksIfNeeded()
         }
         showBanner(banner, style: .success)
     }
@@ -949,6 +989,9 @@ final class EditorViewModel {
         } else {
             schedulePreviewRender()
         }
+        if parameters.skin.isActive {
+            prepareSkinMasksIfNeeded()
+        }
         showBanner("Đã dán bộ lọc vào ảnh hiện tại.", style: .success)
     }
 
@@ -967,6 +1010,9 @@ final class EditorViewModel {
         redoStack.append(parameters)
         parameters = previous
         activePresetID = nil
+        if parameters.skin.isActive {
+            prepareSkinMasksIfNeeded()
+        }
         schedulePreviewRender()
     }
 
@@ -975,6 +1021,9 @@ final class EditorViewModel {
         undoStack.append(parameters)
         parameters = next
         activePresetID = nil
+        if parameters.skin.isActive {
+            prepareSkinMasksIfNeeded()
+        }
         schedulePreviewRender()
     }
 
@@ -989,6 +1038,9 @@ final class EditorViewModel {
         var next = preset.parameters
         next.crop = parameters.crop
         parameters = next
+        if parameters.skin.isActive {
+            prepareSkinMasksIfNeeded()
+        }
         schedulePreviewRender()
     }
 
@@ -1275,6 +1327,85 @@ final class EditorViewModel {
         }
     }
 
+    // MARK: - Skin Retouch (Beauty)
+
+    func prepareSkinMasksIfNeeded() {
+        guard let proxyCI = proxyCIImage else { return }
+        let needsSubject = (proxySubjectMask == nil)
+        let needsProtection = (proxySkinProtectionMask == nil)
+        guard (needsSubject || needsProtection), !isPreparingSkinMasks else { return }
+
+        isPreparingSkinMasks = true
+        skinMaskTask?.cancel()
+        skinMaskTask = Task.detached(priority: .userInitiated) {
+            var generatedSubject: CIImage?
+            if needsSubject {
+                generatedSubject = try? SubjectMaskGenerator.generateMask(for: proxyCI)
+            }
+            if Task.isCancelled { return }
+
+            var generatedProtection: CIImage?
+            var faceCount = 0
+            if needsProtection {
+                let result = SkinRetouchMaskBuilder.generateFeatureProtectionMaskWithCount(for: proxyCI)
+                generatedProtection = result.mask
+                faceCount = result.faceCount
+            }
+            if Task.isCancelled { return }
+
+            await MainActor.run {
+                if Task.isCancelled { return }
+                if let generatedSubject, self.proxySubjectMask == nil {
+                    self.proxySubjectMask = generatedSubject
+                }
+                if needsProtection {
+                    if let generatedProtection {
+                        self.proxySkinProtectionMask = generatedProtection
+                    }
+                    self.detectedFaceCountForBeauty = faceCount
+                }
+                self.isPreparingSkinMasks = false
+                self.schedulePreviewRender()
+            }
+        }
+    }
+
+    func updateSkinRetouch(
+        _ updater: (inout SkinRetouchParameters) -> Void,
+        hudTitle: String? = nil,
+        hudValue: Double? = nil
+    ) {
+        updater(&parameters.skin)
+        activePresetID = nil
+        if let hudTitle, let hudValue {
+            let scaled = Int((hudValue * 100).rounded())
+            activeHUDLabel = scaled == 0 ? hudTitle : "\(hudTitle) \(scaled)"
+        }
+        if parameters.skin.isActive && (proxySubjectMask == nil || (parameters.skin.protectEyesAndLips && proxySkinProtectionMask == nil)) {
+            prepareSkinMasksIfNeeded()
+        }
+        schedulePreviewRender()
+    }
+
+    func toggleSkinProtectEyesAndLips(_ enabled: Bool) {
+        guard parameters.skin.protectEyesAndLips != enabled else { return }
+        pushUndoState(parameters)
+        parameters.skin.protectEyesAndLips = enabled
+        activePresetID = nil
+        if enabled && proxySkinProtectionMask == nil {
+            prepareSkinMasksIfNeeded()
+        }
+        schedulePreviewRender()
+    }
+
+    func resetSkinRetouch() {
+        guard parameters.skin.isActive else { return }
+        pushUndoState(parameters)
+        parameters.skin = .identity
+        activePresetID = nil
+        schedulePreviewRender()
+    }
+
     // MARK: - Save
 
     func saveEditedPhoto() {
@@ -1287,13 +1418,19 @@ final class EditorViewModel {
         let quality = exportQuality
         let engine = self.engine
         let fallbackMask = self.proxySubjectMask
+        let fallbackSkinProtectionMask = self.proxySkinProtectionMask
 
         Task {
             do {
                 let encoded = await Task.detached(priority: .userInitiated) {
                     var exportMask: CIImage?
-                    if currentParameters.background.isActive {
+                    if currentParameters.background.isActive || currentParameters.skin.isActive {
                         exportMask = (try? SubjectMaskGenerator.generateMask(for: exportSourceCI)) ?? fallbackMask
+                    }
+                    var exportSkinProtectionMask: CIImage?
+                    if currentParameters.skin.isActive && currentParameters.skin.protectEyesAndLips {
+                        exportSkinProtectionMask = SkinRetouchMaskBuilder.generateFeatureProtectionMask(for: exportSourceCI)
+                            ?? fallbackSkinProtectionMask
                     }
                     return engine.exportImageData(
                         from: exportSourceCI,
@@ -1301,7 +1438,8 @@ final class EditorViewModel {
                         originalMetadata: metadata,
                         format: format,
                         quality: quality,
-                        subjectMask: exportMask
+                        subjectMask: exportMask,
+                        skinProtectionMask: exportSkinProtectionMask
                     )
                 }.value
 
@@ -1337,9 +1475,16 @@ final class EditorViewModel {
         let engine = self.engine
         let shouldComputeHistogram = self.showHistogram
         let mask = self.proxySubjectMask
+        let skinProtectionMask = self.proxySkinProtectionMask
 
         // Cập nhật đồ thị Core Image trực tiếp cho Metal GPU (< 1ms, không giật khung hình).
-        let liveProcessed = engine.apply(currentParameters, to: sourceCI, subjectMask: mask, fastDraft: fastDraft)
+        let liveProcessed = engine.apply(
+            currentParameters,
+            to: sourceCI,
+            subjectMask: mask,
+            skinProtectionMask: skinProtectionMask,
+            fastDraft: fastDraft
+        )
         self.liveDisplayCIImage = liveProcessed
 
         // Throttled histogram update
@@ -1350,6 +1495,7 @@ final class EditorViewModel {
                 currentParameters,
                 to: interactiveProxyCIImage ?? sourceCI,
                 subjectMask: mask,
+                skinProtectionMask: skinProtectionMask,
                 fastDraft: true
             )
             histogramTask?.cancel()
@@ -1375,7 +1521,12 @@ final class EditorViewModel {
         renderTask?.cancel()
         renderTask = Task.detached(priority: .utility) {
             if Task.isCancelled { return }
-            let rendered = engine.renderUIImage(from: fullProxy, parameters: currentParameters, subjectMask: mask)
+            let rendered = engine.renderUIImage(
+                from: fullProxy,
+                parameters: currentParameters,
+                subjectMask: mask,
+                skinProtectionMask: skinProtectionMask
+            )
             let basePreview = engine.renderUIImage(
                 from: engine.applyCropTransform(currentParameters.crop, to: baseProxy),
                 parameters: .identity

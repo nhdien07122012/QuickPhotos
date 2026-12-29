@@ -312,7 +312,8 @@ final class PhotoEditorEngineTests: XCTestCase {
     }
 
     func testAIUpscaleTargetSizeAndSubTabs() {
-        XCTAssertEqual(AdvancedSubTab.allCases.count, 4)
+        XCTAssertEqual(AdvancedSubTab.allCases.count, 5)
+        XCTAssertTrue(AdvancedSubTab.allCases.contains(.beauty))
         XCTAssertEqual(AdvancedSubTab.allCases.last, .enhance)
 
         let size2x = NeuralUpscalerEngine.targetOutputSize(for: CGSize(width: 800, height: 600), factor: .x2)
@@ -850,6 +851,96 @@ final class PhotoEditorEngineTests: XCTestCase {
         XCTAssertEqual(PhotoLibraryBrowser.filterSummaryText(count: 42, filter: .recent), "42 ảnh gần đây")
         XCTAssertEqual(PhotoLibraryBrowser.filterSummaryText(count: 5, filter: .favorites), "5 ảnh yêu thích")
         XCTAssertEqual(PhotoLibraryFilter.allCases.count, 2)
+    }
+
+    func testSkinRetouchCodableMaskingAndRendering() throws {
+        let legacyJSON = """
+        {"exposure":0.2}
+        """.data(using: .utf8)!
+        let decodedLegacy = try JSONDecoder().decode(EditParameters.self, from: legacyJSON)
+        XCTAssertEqual(decodedLegacy.skin, .identity)
+        XCTAssertFalse(decodedLegacy.skin.isActive)
+        XCTAssertTrue(decodedLegacy.skin.protectEyesAndLips)
+
+        var params = EditParameters()
+        params.skin = SkinRetouchParameters(smoothness: 0.6, whitening: 0.8, rosy: 0.4, protectEyesAndLips: true)
+        let encoded = try JSONEncoder().encode(params)
+        let decoded = try JSONDecoder().decode(EditParameters.self, from: encoded)
+        XCTAssertEqual(decoded.skin, params.skin)
+        XCTAssertTrue(decoded.activeSummaryTags.contains("Làm đẹp da"))
+
+        let half = params.interpolated(amount: 0.5)
+        XCTAssertEqual(half.skin.smoothness, 0.3, accuracy: 0.0001)
+        XCTAssertEqual(half.skin.whitening, 0.4, accuracy: 0.0001)
+        XCTAssertEqual(half.skin.rosy, 0.2, accuracy: 0.0001)
+        XCTAssertTrue(half.skin.protectEyesAndLips)
+
+        XCTAssertGreaterThan(SkinRetouchMaskBuilder.skinProbability(r: 0.88, g: 0.72, b: 0.60), 0.7)
+        XCTAssertGreaterThan(SkinRetouchMaskBuilder.skinProbability(r: 0.76, g: 0.54, b: 0.42), 0.7)
+        XCTAssertLessThan(SkinRetouchMaskBuilder.skinProbability(r: 0.20, g: 0.55, b: 0.92), 0.1)
+        XCTAssertLessThan(SkinRetouchMaskBuilder.skinProbability(r: 0.20, g: 0.65, b: 0.25), 0.1)
+        XCTAssertLessThan(SkinRetouchMaskBuilder.skinProbability(r: 0.75, g: 0.75, b: 0.75), 0.1)
+
+        // Brighten skin subject only; preserve background outside subject mask
+        let skinImage = makeSolidCIImage(red: 0.76, green: 0.54, blue: 0.42, width: 100, height: 100)
+        let baseCG = try XCTUnwrap(engine.renderCGImage(from: skinImage, parameters: .identity))
+        let basePixel = sampleRGBA(in: baseCG, x: 50, y: 50)
+        let subjectMask = makeCenteredMask(width: 100, height: 100, boxSize: 40)
+
+        var whitenParams = EditParameters()
+        whitenParams.skin = SkinRetouchParameters(smoothness: 0.0, whitening: 0.85, rosy: 0.0, protectEyesAndLips: true)
+        let whitenedCG = try XCTUnwrap(
+            engine.renderCGImage(from: skinImage, parameters: whitenParams, subjectMask: subjectMask)
+        )
+        let insidePixel = sampleRGBA(in: whitenedCG, x: 50, y: 50)
+        let outsidePixel = sampleRGBA(in: whitenedCG, x: 5, y: 5)
+        XCTAssertGreaterThan(Int(insidePixel.r), Int(basePixel.r) + 5)
+        XCTAssertGreaterThan(Int(insidePixel.g), Int(basePixel.g) + 5)
+        XCTAssertGreaterThan(Int(insidePixel.b), Int(basePixel.b) + 5)
+        XCTAssertEqual(Int(outsidePixel.r), Int(basePixel.r), accuracy: 2)
+        XCTAssertEqual(Int(outsidePixel.g), Int(basePixel.g), accuracy: 2)
+        XCTAssertEqual(Int(outsidePixel.b), Int(basePixel.b), accuracy: 2)
+
+        // Blue sky must remain unchanged even with full-white subject mask
+        let blueSky = makeSolidCIImage(red: 0.20, green: 0.55, blue: 0.92, width: 100, height: 100)
+        let fullMask = makeSolidCIImage(red: 1.0, green: 1.0, blue: 1.0, width: 100, height: 100)
+        let baseBlueCG = try XCTUnwrap(engine.renderCGImage(from: blueSky, parameters: .identity))
+        let baseBlue = sampleRGBA(in: baseBlueCG, x: 50, y: 50)
+        let retouchedBlueCG = try XCTUnwrap(
+            engine.renderCGImage(from: blueSky, parameters: whitenParams, subjectMask: fullMask)
+        )
+        let afterBlue = sampleRGBA(in: retouchedBlueCG, x: 50, y: 50)
+        XCTAssertEqual(Int(afterBlue.r), Int(baseBlue.r), accuracy: 3)
+        XCTAssertEqual(Int(afterBlue.g), Int(baseBlue.g), accuracy: 3)
+        XCTAssertEqual(Int(afterBlue.b), Int(baseBlue.b), accuracy: 3)
+
+        // Eye/lip protection mask keeps protected center unchanged while brightening surrounding skin
+        let excludedBox = [
+            CGPoint(x: 0.35, y: 0.35),
+            CGPoint(x: 0.65, y: 0.35),
+            CGPoint(x: 0.65, y: 0.65),
+            CGPoint(x: 0.35, y: 0.65)
+        ]
+        let protectionMask = try XCTUnwrap(
+            SkinRetouchMaskBuilder.buildExclusionMask(
+                imageSize: CGSize(width: 100, height: 100),
+                normalizedExcludedPolygons: [excludedBox]
+            )
+        )
+        let protectedCG = try XCTUnwrap(
+            engine.renderCGImage(
+                from: skinImage,
+                parameters: whitenParams,
+                subjectMask: fullMask,
+                skinProtectionMask: protectionMask
+            )
+        )
+        let protectedCenter = sampleRGBA(in: protectedCG, x: 50, y: 50)
+        let unprotectedSkin = sampleRGBA(in: protectedCG, x: 15, y: 15)
+        XCTAssertEqual(Int(protectedCenter.r), Int(basePixel.r), accuracy: 2)
+        XCTAssertEqual(Int(protectedCenter.g), Int(basePixel.g), accuracy: 2)
+        XCTAssertEqual(Int(protectedCenter.b), Int(basePixel.b), accuracy: 2)
+        XCTAssertGreaterThan(Int(unprotectedSkin.r), Int(basePixel.r) + 5)
     }
 
     private func makeCenteredMask(width: Int, height: Int, boxSize: Int) -> CIImage {
